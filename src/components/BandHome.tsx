@@ -22,6 +22,9 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
 }
 
+const CARD_SURFACE = 'var(--bg-card, rgba(20, 20, 23, 0.86))'
+const CARD_BORDER = '1px solid var(--border-subtle, rgba(255, 255, 255, 0.14))'
+
 function formatEur(value: number): string {
   return value.toLocaleString('sk-SK', {
     style: 'currency',
@@ -153,13 +156,14 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
     >
       <div
         style={{
-          backgroundColor: 'var(--bg-card)',
-          border: '1px solid var(--border-subtle)',
+          backgroundColor: CARD_SURFACE,
+          border: CARD_BORDER,
           borderRadius: '16px',
           padding: '18px',
           display: 'flex',
           flexDirection: 'column',
           gap: '6px',
+          boxShadow: '0 8px 24px rgba(0, 0, 0, 0.35)',
         }}
       >
         <div
@@ -211,8 +215,8 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
           onClick={() => onNavigate('finances')}
           style={{
             textAlign: 'left',
-            backgroundColor: 'var(--bg-card)',
-            border: '1px solid var(--border-subtle)',
+            backgroundColor: CARD_SURFACE,
+            border: CARD_BORDER,
             borderRadius: '14px',
             padding: '14px',
             color: '#FFFFFF',
@@ -220,6 +224,7 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
             display: 'flex',
             flexDirection: 'column',
             gap: '6px',
+            boxShadow: '0 6px 18px rgba(0, 0, 0, 0.3)',
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -237,8 +242,8 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
           onClick={() => onNavigate('chat')}
           style={{
             textAlign: 'left',
-            backgroundColor: 'var(--bg-card)',
-            border: '1px solid var(--border-subtle)',
+            backgroundColor: CARD_SURFACE,
+            border: CARD_BORDER,
             borderRadius: '14px',
             padding: '14px',
             color: '#FFFFFF',
@@ -246,6 +251,7 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
             display: 'flex',
             flexDirection: 'column',
             gap: '6px',
+            boxShadow: '0 6px 18px rgba(0, 0, 0, 0.3)',
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -279,8 +285,8 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
         onClick={() => onNavigate('rent')}
         style={{
           textAlign: 'left',
-          backgroundColor: 'var(--bg-card)',
-          border: '1px solid var(--border-subtle)',
+          backgroundColor: CARD_SURFACE,
+          border: CARD_BORDER,
           borderRadius: '14px',
           padding: '14px 16px',
           color: '#FFFFFF',
@@ -288,6 +294,7 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
+          boxShadow: '0 6px 18px rgba(0, 0, 0, 0.3)',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -307,8 +314,8 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
         onClick={() => onNavigate('events')}
         style={{
           textAlign: 'left',
-          backgroundColor: 'var(--bg-card)',
-          border: '1px solid var(--border-subtle)',
+          backgroundColor: CARD_SURFACE,
+          border: CARD_BORDER,
           borderRadius: '14px',
           padding: '16px',
           color: '#FFFFFF',
@@ -316,6 +323,7 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
           display: 'flex',
           flexDirection: 'column',
           gap: '8px',
+          boxShadow: '0 6px 18px rgba(0, 0, 0, 0.3)',
         }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
