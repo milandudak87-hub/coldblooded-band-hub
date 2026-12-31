@@ -1,4 +1,4 @@
-import { useEffect, useState, FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Calendar, MapPin, Plus, Trash2 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 
@@ -19,8 +19,12 @@ interface BandEvent {
   created_at: string
 }
 
+const CARD_BG = 'var(--bg-card, rgba(20, 20, 23, 0.92))'
+const ELEVATED_BG = 'var(--bg-elevated, rgba(24, 24, 28, 0.96))'
+const BORDER_STYLE = '1px solid var(--border-subtle, rgba(255, 255, 255, 0.14))'
+
 const KIND_CONFIG: Record<EventKind, { label: string; color: string }> = {
-  gig: { label: 'Koncert', color: 'var(--accent-red)' },
+  gig: { label: 'Koncert', color: 'var(--accent-red, #DC2626)' },
   rehearsal: { label: 'Skúška', color: '#3B82F6' },
   studio: { label: 'Štúdio', color: '#A855F7' },
   other: { label: 'Iné', color: '#22C55E' },
@@ -64,7 +68,7 @@ export function BandEvents({ currentUserId }: BandEventsProps) {
   }
 
   useEffect(() => {
-    loadEvents()
+    void loadEvents()
 
     const channel = supabase
       .channel('band-hub-events')
@@ -72,13 +76,13 @@ export function BandEvents({ currentUserId }: BandEventsProps) {
         'postgres_changes',
         { event: '*', schema: 'public', table: 'band_events' },
         () => {
-          loadEvents()
+          void loadEvents()
         }
       )
       .subscribe()
 
     return () => {
-      supabase.removeChannel(channel)
+      void supabase.removeChannel(channel)
     }
   }, [])
 
@@ -150,8 +154,8 @@ export function BandEvents({ currentUserId }: BandEventsProps) {
       <form
         onSubmit={handleSubmit}
         style={{
-          backgroundColor: 'var(--bg-card)',
-          border: '1px solid var(--border-subtle)',
+          backgroundColor: CARD_BG,
+          border: BORDER_STYLE,
           borderRadius: '14px',
           padding: '14px',
           display: 'flex',
@@ -160,7 +164,7 @@ export function BandEvents({ currentUserId }: BandEventsProps) {
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700 }}>
-          <Plus size={17} color="var(--accent-red)" />
+          <Plus size={17} color="var(--accent-red, #DC2626)" />
           <span>Pridať koncert alebo udalosť</span>
         </div>
 
@@ -175,8 +179,8 @@ export function BandEvents({ currentUserId }: BandEventsProps) {
                 style={{
                   padding: '8px 6px',
                   borderRadius: '9px',
-                  border: `1px solid ${active ? KIND_CONFIG[key].color : 'var(--border-subtle)'}`,
-                  backgroundColor: active ? 'var(--bg-elevated)' : 'transparent',
+                  border: `1px solid ${active ? KIND_CONFIG[key].color : 'rgba(255, 255, 255, 0.14)'}`,
+                  backgroundColor: active ? ELEVATED_BG : 'rgba(16, 16, 19, 0.88)',
                   color: '#FFFFFF',
                   fontSize: '12px',
                   fontWeight: 700,
@@ -195,11 +199,13 @@ export function BandEvents({ currentUserId }: BandEventsProps) {
           onChange={(e) => setTitle(e.target.value)}
           placeholder="Názov (napr. Randal Club, Skúška v garáži)"
           style={{
-            backgroundColor: 'var(--bg-elevated)',
-            border: '1px solid var(--border-subtle)',
+            backgroundColor: ELEVATED_BG,
+            border: BORDER_STYLE,
             borderRadius: '10px',
             padding: '10px 12px',
             fontSize: '15px',
+            color: '#FFFFFF',
+            outline: 'none',
           }}
         />
 
@@ -209,11 +215,13 @@ export function BandEvents({ currentUserId }: BandEventsProps) {
             value={datePart}
             onChange={(e) => setDatePart(e.target.value)}
             style={{
-              backgroundColor: 'var(--bg-elevated)',
-              border: '1px solid var(--border-subtle)',
+              backgroundColor: ELEVATED_BG,
+              border: BORDER_STYLE,
               borderRadius: '10px',
               padding: '10px 12px',
               fontSize: '14px',
+              color: '#FFFFFF',
+              outline: 'none',
             }}
           />
           <input
@@ -221,11 +229,13 @@ export function BandEvents({ currentUserId }: BandEventsProps) {
             value={timePart}
             onChange={(e) => setTimePart(e.target.value)}
             style={{
-              backgroundColor: 'var(--bg-elevated)',
-              border: '1px solid var(--border-subtle)',
+              backgroundColor: ELEVATED_BG,
+              border: BORDER_STYLE,
               borderRadius: '10px',
               padding: '10px 12px',
               fontSize: '14px',
+              color: '#FFFFFF',
+              outline: 'none',
             }}
           />
         </div>
@@ -236,11 +246,13 @@ export function BandEvents({ currentUserId }: BandEventsProps) {
           onChange={(e) => setLocation(e.target.value)}
           placeholder="Miesto / mesto (voliteľné)"
           style={{
-            backgroundColor: 'var(--bg-elevated)',
-            border: '1px solid var(--border-subtle)',
+            backgroundColor: ELEVATED_BG,
+            border: BORDER_STYLE,
             borderRadius: '10px',
             padding: '10px 12px',
             fontSize: '14px',
+            color: '#FFFFFF',
+            outline: 'none',
           }}
         />
 
@@ -250,11 +262,13 @@ export function BandEvents({ currentUserId }: BandEventsProps) {
           onChange={(e) => setNote(e.target.value)}
           placeholder="Poznámka (zvukovka, honorár, výbava)"
           style={{
-            backgroundColor: 'var(--bg-elevated)',
-            border: '1px solid var(--border-subtle)',
+            backgroundColor: ELEVATED_BG,
+            border: BORDER_STYLE,
             borderRadius: '10px',
             padding: '10px 12px',
             fontSize: '14px',
+            color: '#FFFFFF',
+            outline: 'none',
           }}
         />
 
@@ -265,10 +279,11 @@ export function BandEvents({ currentUserId }: BandEventsProps) {
             padding: '11px',
             borderRadius: '10px',
             border: 'none',
-            backgroundColor: 'var(--accent-red)',
+            backgroundColor: 'var(--accent-red, #DC2626)',
             color: '#FFFFFF',
             fontWeight: 700,
             cursor: saving ? 'not-allowed' : 'pointer',
+            opacity: saving ? 0.65 : 1,
           }}
         >
           {saving ? 'Ukladám...' : 'Uložiť do kalendára'}
@@ -278,11 +293,12 @@ export function BandEvents({ currentUserId }: BandEventsProps) {
       {error && (
         <div
           style={{
-            backgroundColor: 'rgba(220, 38, 38, 0.12)',
-            border: '1px solid var(--accent-red)',
+            backgroundColor: 'rgba(220, 38, 38, 0.16)',
+            border: '1px solid var(--accent-red, #DC2626)',
             borderRadius: '10px',
             padding: '10px 12px',
             fontSize: '13px',
+            color: '#FFFFFF',
           }}
         >
           {error}
@@ -310,8 +326,8 @@ export function BandEvents({ currentUserId }: BandEventsProps) {
             <div
               key={ev.id}
               style={{
-                backgroundColor: 'var(--bg-card)',
-                border: '1px solid var(--border-subtle)',
+                backgroundColor: CARD_BG,
+                border: BORDER_STYLE,
                 borderRadius: '12px',
                 padding: '12px 14px',
                 display: 'flex',
@@ -328,7 +344,7 @@ export function BandEvents({ currentUserId }: BandEventsProps) {
                       fontWeight: 800,
                       padding: '2px 8px',
                       borderRadius: '999px',
-                      backgroundColor: 'var(--bg-elevated)',
+                      backgroundColor: ELEVATED_BG,
                       color: cfg.color,
                       border: `1px solid ${cfg.color}`,
                     }}
@@ -368,7 +384,7 @@ export function BandEvents({ currentUserId }: BandEventsProps) {
               {ev.user_id === currentUserId && (
                 <button
                   type="button"
-                  onClick={() => handleDelete(ev.id)}
+                  onClick={() => void handleDelete(ev.id)}
                   title="Zmazať udalosť"
                   style={{
                     background: 'transparent',
