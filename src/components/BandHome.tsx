@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Calendar, MessageSquare, Wallet, ArrowRight, MapPin } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 
-export type AppTab = 'home' | 'chat' | 'finances' | 'events'
+export type AppTab = 'home' | 'chat' | 'finances' | 'events' | 'rent'
 
 interface BandHomeProps {
   onNavigate: (tab: AppTab) => void
