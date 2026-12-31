@@ -12,6 +12,10 @@ type ProfileRow = Profile & {
   display_name?: string | null
 }
 
+type MessageRow = Omit<Message, 'content'> & {
+  body: string
+}
+
 function formatTime(isoDate: string): string {
   const date = new Date(isoDate)
   return date.toLocaleTimeString('sk-SK', {
@@ -21,7 +25,7 @@ function formatTime(isoDate: string): string {
 }
 
 export function BandChat({ currentUserId, onNewMessage }: BandChatProps) {
-  const [messages, setMessages] = useState<Message[]>([])
+  const [messages, setMessages] = useState<MessageRow[]>([])
   const [profiles, setProfiles] = useState<Record<string, ProfileRow>>({})
   const [draft, setDraft] = useState('')
   const [loading, setLoading] = useState(true)
@@ -45,7 +49,7 @@ export function BandChat({ currentUserId, onNewMessage }: BandChatProps) {
           supabase.from('profiles').select('id, full_name, display_name, role'),
           supabase
             .from('messages')
-            .select('id, user_id, content, created_at')
+            .select('id, user_id, body, created_at')
             .order('created_at', { ascending: true }),
         ])
 
@@ -68,7 +72,7 @@ export function BandChat({ currentUserId, onNewMessage }: BandChatProps) {
       }
 
       if (messageRows) {
-        setMessages(messageRows as Message[])
+        setMessages(messageRows as MessageRow[])
       }
 
       setLoading(false)
@@ -83,7 +87,7 @@ export function BandChat({ currentUserId, onNewMessage }: BandChatProps) {
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'messages' },
         (payload) => {
-          const newMsg = payload.new as Message
+          const newMsg = payload.new as MessageRow
           setMessages((prev) => {
             if (prev.some((m) => m.id === newMsg.id)) return prev
             return [...prev, newMsg]
@@ -112,7 +116,7 @@ export function BandChat({ currentUserId, onNewMessage }: BandChatProps) {
 
     const { error: insertError } = await supabase.from('messages').insert({
       user_id: currentUserId,
-      content,
+      body: content,
     })
 
     if (insertError) {
@@ -219,7 +223,7 @@ export function BandChat({ currentUserId, onNewMessage }: BandChatProps) {
                     {formatTime(msg.created_at)}
                   </span>
                 </div>
-                <div className="message-text">{msg.content}</div>
+                <div className="message-text">{msg.body}</div>
               </div>
             </div>
           )
