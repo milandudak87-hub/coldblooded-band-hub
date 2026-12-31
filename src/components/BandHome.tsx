@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Calendar, MessageSquare, Wallet, ArrowRight, MapPin } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 
-export type AppTab = 'home' | 'chat' | 'finances' | 'events' | 'rent'
+export type AppTab = 'home' | 'chat' | 'finances' | 'events'
 
 interface BandHomeProps {
   onNavigate: (tab: AppTab) => void
@@ -17,13 +17,10 @@ interface NextEvent {
   location: string | null
 }
 
-interface TxRow {
-  amount: number | string | null
-  type?: string | null
-}
-
 function formatEur(value: number): string {
   return value.toLocaleString('sk-SK', {
+    style: 'currency',
+    currency: 'EUR',
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })
@@ -33,86 +30,53 @@ function formatEventDate(iso: string): string {
   return new Date(iso).toLocaleString('sk-SK', {
     day: '2-digit',
     month: '2-digit',
+    year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
   })
 }
 
-function eventKindLabel(kind: NextEvent['kind']): string {
-  if (kind === 'gig') return 'KONCERT'
-  if (kind === 'rehearsal') return 'SKÚŠKA'
-  if (kind === 'studio') return 'ŠTÚDIO'
-  return 'INÉ'
-}
-
-const GLASS_CARD_STYLE = {
-  backgroundColor: 'rgba(14, 14, 18, 0.44)',
-  backdropFilter: 'blur(3.5px)',
-  WebkitBackdropFilter: 'blur(3.5px)',
-  border: '1px solid rgba(255, 255, 255, 0.14)',
-  boxShadow: '0 8px 24px rgba(0, 0, 0, 0.25)',
-} as const
-
-async function loadBalanceFromSupabase(): Promise<number | null> {
-  const candidates = ['band_transactions', 'transactions', 'band_finances']
-
-  for (const table of candidates) {
-    const res = await supabase.from(table).select('amount, type')
-    if (!res.error && res.data) {
-      const rows = res.data as TxRow[]
-      return rows.reduce((sum, row) => {
-        const amt = Number(row.amount) || 0
-        if (row.type === 'expense' || row.type === 'out') return sum - amt
-        if (row.type === 'income' || row.type === 'in') return sum + amt
-        return sum + amt
-      }, 0)
-    }
-  }
-
-  return null
-}
-
-async function loadNextEventFromSupabase(): Promise<NextEvent | null> {
-  const nowIso = new Date().toISOString()
-  const candidates = ['band_events', 'events']
-
-  for (const table of candidates) {
-    const res = await supabase
-      .from(table)
-      .select('id, kind, title, starts_at, location')
-      .gte('starts_at', nowIso)
-      .order('starts_at', { ascending: true })
-      .limit(1)
-
-    if (!res.error && res.data) {
-      return res.data.length > 0 ? (res.data[0] as NextEvent) : null
-    }
-  }
-
-  return null
+const KIND_LABELS: Record<NextEvent['kind'], string> = {
+  gig: 'Koncert',
+  rehearsal: 'Skúška',
+  studio: 'Štúdio',
+  other: 'Udalosť',
 }
 
 export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
   const [balance, setBalance] = useState<number | null>(null)
   const [nextEvent, setNextEvent] = useState<NextEvent | null>(null)
-  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     let active = true
 
     const loadSummary = async () => {
-      setLoading(true)
-
-      const [nextBalance, upcoming] = await Promise.all([
-        loadBalanceFromSupabase(),
-        loadNextEventFromSupabase(),
+      const [{ data: txRows }, { data: eventRows }] = await Promise.all([
+        supabase.from('band_transactions').select('type, amount'),
+        supabase
+          .from('band_events')
+          .select('id, kind, title, starts_at, location')
+          .gte('starts_at', new Date().toISOString())
+          .order('starts_at', { ascending: true })
+          .limit(1),
       ])
 
       if (!active) return
 
-      setBalance(nextBalance)
-      setNextEvent(upcoming)
-      setLoading(false)
+      if (txRows) {
+        let sum = 0
+        for (const row of txRows as Array<{ type: string; amount: number | string }>) {
+          const val = Number(row.amount) || 0
+          sum += row.type === 'income' ? val : -val
+        }
+        setBalance(sum)
+      }
+
+      if (eventRows && eventRows.length > 0) {
+        setNextEvent(eventRows[0] as NextEvent)
+      } else {
+        setNextEvent(null)
+      }
     }
 
     loadSummary()
@@ -121,31 +85,13 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
       .channel('band-hub-home-summary')
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'band_transactions' },
-        () => {
-          loadSummary()
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'transactions' },
-        () => {
-          loadSummary()
-        }
+        { event: 'INSERT', schema: 'public', table: 'band_transactions' },
+        () => loadSummary()
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'band_events' },
-        () => {
-          loadSummary()
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'events' },
-        () => {
-          loadSummary()
-        }
+        () => loadSummary()
       )
       .subscribe()
 
@@ -158,185 +104,155 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
   return (
     <div
       style={{
+        display: 'flex',
+        flexDirection: 'column',
         height: '100%',
         overflowY: 'auto',
         padding: '16px',
-        display: 'flex',
-        flexDirection: 'column',
         gap: '14px',
       }}
     >
       <div
         style={{
-          ...GLASS_CARD_STYLE,
+          backgroundColor: 'var(--bg-card)',
+          border: '1px solid var(--border-subtle)',
           borderRadius: '16px',
           padding: '18px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '6px',
         }}
       >
         <div
           style={{
             fontSize: '12px',
             fontWeight: 700,
+            letterSpacing: '0.08em',
             color: 'var(--accent-red)',
-            letterSpacing: '0.06em',
+            textTransform: 'uppercase',
           }}
         >
-          COLDBLOODED HUB
+          Vitajte v Band Hub
         </div>
-        <h1 style={{ margin: '6px 0 4px', fontSize: '22px', fontWeight: 800 }}>
-          Kapelový prehľad
-        </h1>
-        <p style={{ margin: 0, fontSize: '14px', color: 'rgba(255, 255, 255, 0.82)' }}>
-          Kasa, najbližší termín, nájom a tímový chat na jednom mieste.
-        </p>
+        <div style={{ fontSize: '24px', fontWeight: 800 }}>COLDBLOODED</div>
+        <div style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
+          Rýchly prehľad kasy, najbližšieho termínu a komunikácie kapely.
+        </div>
       </div>
 
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-          gap: '12px',
-        }}
-      >
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
         <button
           type="button"
           onClick={() => onNavigate('finances')}
           style={{
-            ...GLASS_CARD_STYLE,
             textAlign: 'left',
-            borderRadius: '16px',
-            padding: '16px',
-            cursor: 'pointer',
+            backgroundColor: 'var(--bg-card)',
+            border: '1px solid var(--border-subtle)',
+            borderRadius: '14px',
+            padding: '14px',
             color: '#FFFFFF',
+            cursor: 'pointer',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '6px',
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: '12px', color: 'rgba(255, 255, 255, 0.76)', fontWeight: 700 }}>
-              STAV KASY
-            </span>
-            <Wallet size={17} color="var(--accent-red)" />
+            <Wallet size={18} color="#22C55E" />
+            <ArrowRight size={15} color="var(--text-secondary)" />
           </div>
-          <div style={{ marginTop: '10px', fontSize: '24px', fontWeight: 800 }}>
-            {loading ? '...' : balance === null ? '—' : `${formatEur(balance)} €`}
-          </div>
-          <div
-            style={{
-              marginTop: '10px',
-              fontSize: '12px',
-              color: 'rgba(255, 255, 255, 0.76)',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '4px',
-            }}
-          >
-            Otvoriť financie <ArrowRight size={13} />
+          <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Kapelná kasa</div>
+          <div style={{ fontSize: '18px', fontWeight: 800 }}>
+            {balance === null ? '...' : formatEur(balance)}
           </div>
         </button>
 
         <button
           type="button"
-          onClick={() => onNavigate('events')}
+          onClick={() => onNavigate('chat')}
           style={{
-            ...GLASS_CARD_STYLE,
             textAlign: 'left',
-            borderRadius: '16px',
-            padding: '16px',
-            cursor: 'pointer',
+            backgroundColor: 'var(--bg-card)',
+            border: '1px solid var(--border-subtle)',
+            borderRadius: '14px',
+            padding: '14px',
             color: '#FFFFFF',
+            cursor: 'pointer',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '6px',
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: '12px', color: 'rgba(255, 255, 255, 0.76)', fontWeight: 700 }}>
-              NAJBLIŽŠÍ TERMÍN
-            </span>
-            <Calendar size={17} color="var(--accent-red)" />
+            <MessageSquare size={18} color="var(--accent-red)" />
+            {unreadMessages > 0 ? (
+              <span
+                style={{
+                  backgroundColor: 'var(--accent-red)',
+                  color: '#FFFFFF',
+                  fontSize: '11px',
+                  fontWeight: 800,
+                  borderRadius: '999px',
+                  padding: '2px 7px',
+                }}
+              >
+                {unreadMessages}
+              </span>
+            ) : (
+              <ArrowRight size={15} color="var(--text-secondary)" />
+            )}
           </div>
-          {loading ? (
-            <div style={{ marginTop: '10px', fontSize: '15px', color: 'rgba(255, 255, 255, 0.76)' }}>
-              Načítavam...
-            </div>
-          ) : nextEvent ? (
-            <>
-              <div style={{ marginTop: '8px', fontSize: '16px', fontWeight: 800 }}>
-                {nextEvent.title}
-              </div>
-              <div style={{ marginTop: '4px', fontSize: '12px', color: 'var(--accent-red)', fontWeight: 700 }}>
-                {eventKindLabel(nextEvent.kind)} · {formatEventDate(nextEvent.starts_at)}
-              </div>
-              {nextEvent.location && (
-                <div
-                  style={{
-                    marginTop: '4px',
-                    fontSize: '12px',
-                    color: 'rgba(255, 255, 255, 0.76)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                  }}
-                >
-                  <MapPin size={12} />
-                  {nextEvent.location}
-                </div>
-              )}
-            </>
-          ) : (
-            <div style={{ marginTop: '10px', fontSize: '14px', color: 'rgba(255, 255, 255, 0.76)' }}>
-              Žiadny nadchádzajúci termín
-            </div>
-          )}
+          <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Chat kapely</div>
+          <div style={{ fontSize: '16px', fontWeight: 800 }}>
+            {unreadMessages > 0 ? `${unreadMessages} nové` : 'Otvoriť chat'}
+          </div>
         </button>
       </div>
 
       <button
         type="button"
-        onClick={() => onNavigate('rent')}
+        onClick={() => onNavigate('events')}
         style={{
-          ...GLASS_CARD_STYLE,
           textAlign: 'left',
+          backgroundColor: 'var(--bg-card)',
+          border: '1px solid var(--border-subtle)',
           borderRadius: '14px',
-          padding: '13px 15px',
+          padding: '16px',
           color: '#FFFFFF',
           cursor: 'pointer',
           display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
+          flexDirection: 'column',
+          gap: '8px',
         }}
       >
-        <div>
-          <div style={{ fontWeight: 800, fontSize: '14px' }}>Nájom (rok / mesiace)</div>
-          <div style={{ fontSize: '12px', color: 'rgba(255, 255, 255, 0.78)' }}>
-            Prehľad platieb za skúšobňu
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Calendar size={18} color="var(--accent-red)" />
+            <span style={{ fontWeight: 700, fontSize: '14px' }}>Koncerty a kalendár</span>
           </div>
+          <ArrowRight size={16} color="var(--text-secondary)" />
         </div>
-        <ArrowRight size={16} color="rgba(255, 255, 255, 0.75)" />
-      </button>
 
-      <button
-        type="button"
-        onClick={() => onNavigate('chat')}
-        style={{
-          ...GLASS_CARD_STYLE,
-          borderRadius: '16px',
-          padding: '15px 16px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          color: '#FFFFFF',
-          cursor: 'pointer',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <MessageSquare size={20} color="var(--accent-red)" />
-          <div style={{ textAlign: 'left' }}>
-            <div style={{ fontWeight: 700, fontSize: '15px' }}>Skupinový chat kapely</div>
-            <div style={{ fontSize: '12px', color: 'rgba(255, 255, 255, 0.78)' }}>
-              {unreadMessages > 0
-                ? `${unreadMessages} nových neprečítaných správ`
-                : 'Všetky správy prečítané'}
+        {nextEvent ? (
+          <>
+            <div style={{ fontSize: '17px', fontWeight: 800 }}>
+              {KIND_LABELS[nextEvent.kind]}: {nextEvent.title}
             </div>
+            <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+              {formatEventDate(nextEvent.starts_at)}
+              {nextEvent.location ? (
+                <span style={{ marginLeft: '10px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                  <MapPin size={13} />
+                  {nextEvent.location}
+                </span>
+              ) : null}
+            </div>
+          </>
+        ) : (
+          <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+            Zatiaľ nie je naplánovaná žiadna udalosť. Klikni a pridaj koncert alebo skúšku.
           </div>
-        </div>
-        <ArrowRight size={18} color="rgba(255, 255, 255, 0.76)" />
+        )}
       </button>
     </div>
   )
