@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Calendar, MessageSquare, Wallet, ArrowRight, MapPin, Home, Download } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 
-export type AppTab = 'home' | 'chat' | 'finances' | 'events'
+export type AppTab = 'home' | 'chat' | 'finances' | 'events' | 'rent'
 
 interface BandHomeProps {
   onNavigate: (tab: AppTab) => void
@@ -276,7 +276,7 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
 
       <button
         type="button"
-        onClick={() => onNavigate('finances')}
+        onClick={() => onNavigate('rent')}
         style={{
           textAlign: 'left',
           backgroundColor: 'var(--bg-card)',
