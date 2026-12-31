@@ -8,6 +8,10 @@ interface BandChatProps {
   onNewMessage?: () => void
 }
 
+type ProfileRow = Profile & {
+  display_name?: string | null
+}
+
 function formatTime(isoDate: string): string {
   const date = new Date(isoDate)
   return date.toLocaleTimeString('sk-SK', {
@@ -18,7 +22,7 @@ function formatTime(isoDate: string): string {
 
 export function BandChat({ currentUserId, onNewMessage }: BandChatProps) {
   const [messages, setMessages] = useState<Message[]>([])
-  const [profiles, setProfiles] = useState<Record<string, Profile>>({})
+  const [profiles, setProfiles] = useState<Record<string, ProfileRow>>({})
   const [draft, setDraft] = useState('')
   const [loading, setLoading] = useState(true)
   const [sending, setSending] = useState(false)
@@ -38,7 +42,7 @@ export function BandChat({ currentUserId, onNewMessage }: BandChatProps) {
 
       const [{ data: profileRows, error: pErr }, { data: messageRows, error: mErr }] =
         await Promise.all([
-          supabase.from('profiles').select('id, full_name, role'),
+          supabase.from('profiles').select('id, full_name, display_name, role'),
           supabase
             .from('messages')
             .select('id, user_id, content, created_at')
@@ -48,12 +52,16 @@ export function BandChat({ currentUserId, onNewMessage }: BandChatProps) {
       if (!active) return
 
       if (pErr || mErr) {
-        setError('Nepodarilo sa načítať históriu správ. Skontroluj pripojenie k Supabase.')
+        const parts = [
+          pErr ? `profiles (${pErr.code ?? 'err'}): ${pErr.message}` : null,
+          mErr ? `messages (${mErr.code ?? 'err'}): ${mErr.message}` : null,
+        ].filter(Boolean)
+        setError(`Nepodarilo sa načítať históriu správ — ${parts.join(' | ')}`)
       }
 
       if (profileRows) {
-        const map: Record<string, Profile> = {}
-        for (const p of profileRows as Profile[]) {
+        const map: Record<string, ProfileRow> = {}
+        for (const p of profileRows as ProfileRow[]) {
           map[p.id] = p
         }
         setProfiles(map)
@@ -108,7 +116,9 @@ export function BandChat({ currentUserId, onNewMessage }: BandChatProps) {
     })
 
     if (insertError) {
-      setError('Správu sa nepodarilo odoslať.')
+      setError(
+        `Správu sa nepodarilo odoslať (${insertError.code ?? 'err'}): ${insertError.message}`
+      )
     } else {
       setDraft('')
     }
@@ -165,9 +175,8 @@ export function BandChat({ currentUserId, onNewMessage }: BandChatProps) {
         {messages.map((msg) => {
           const isMine = msg.user_id === currentUserId
           const sender = profiles[msg.user_id]
-          const senderName = isMine
-            ? 'Ty'
-            : sender?.full_name || 'Člen kapely'
+          const displayLabel = sender?.full_name || sender?.display_name || 'Člen kapely'
+          const senderName = isMine ? 'Ty' : displayLabel
 
           return (
             <div
