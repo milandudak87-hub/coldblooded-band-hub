@@ -157,8 +157,6 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
       <div
         style={{
           backgroundColor: CARD_BG,
-          backdropFilter: 'blur(6px)',
-          WebkitBackdropFilter: 'blur(6px)',
           border: CARD_BORDER,
           borderRadius: '16px',
           padding: '18px',
@@ -217,8 +215,6 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
           style={{
             textAlign: 'left',
             backgroundColor: CARD_BG,
-            backdropFilter: 'blur(6px)',
-            WebkitBackdropFilter: 'blur(6px)',
             border: CARD_BORDER,
             borderRadius: '14px',
             padding: '14px',
@@ -245,8 +241,6 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
           style={{
             textAlign: 'left',
             backgroundColor: CARD_BG,
-            backdropFilter: 'blur(6px)',
-            WebkitBackdropFilter: 'blur(6px)',
             border: CARD_BORDER,
             borderRadius: '14px',
             padding: '14px',
@@ -289,8 +283,6 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
         style={{
           textAlign: 'left',
           backgroundColor: CARD_BG,
-          backdropFilter: 'blur(6px)',
-          WebkitBackdropFilter: 'blur(6px)',
           border: CARD_BORDER,
           borderRadius: '14px',
           padding: '14px 16px',
@@ -319,8 +311,6 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
         style={{
           textAlign: 'left',
           backgroundColor: CARD_BG,
-          backdropFilter: 'blur(6px)',
-          WebkitBackdropFilter: 'blur(6px)',
           border: CARD_BORDER,
           borderRadius: '14px',
           padding: '16px',
