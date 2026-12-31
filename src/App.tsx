@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Home, MessageSquare, Wallet, Calendar, LogOut } from 'lucide-react'
 import { supabase } from './lib/supabase'
-import { BandHome, type AppTab } from './components/BandHome'
+import { BandHome, type AppTab as HomeTab } from './components/BandHome'
 import { BandChat } from './components/BandChat'
 import { BandFinances } from './components/BandFinances'
 import { BandEvents } from './components/BandEvents'
 import { BandRent } from './components/BandRent'
+
+type AppTab = HomeTab | 'rent'
 
 const BAND_BG_LOGO_URL =
   'https://www.coldblooded.sk/user/documents/upload/IMG_20260517_202059.png'
@@ -361,7 +363,10 @@ export function App() {
 
       <main style={{ position: 'relative', zIndex: 1, flex: 1, minHeight: 0, overflow: 'hidden' }}>
         {activeTab === 'home' && (
-          <BandHome onNavigate={openTab} unreadMessages={unreadMessages} />
+          <BandHome
+            onNavigate={(tab) => openTab(tab)}
+            unreadMessages={unreadMessages}
+          />
         )}
         {activeTab === 'chat' && <BandChat currentUserId={userId} />}
         {activeTab === 'finances' && <BandFinances currentUserId={userId} />}
