@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { Send } from 'lucide-react'
+import { Send, Paperclip, X, FileText, Download, Music } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import {
+  uploadChatAttachment,
+  getAttachmentSignedUrl,
+  formatFileSize,
+} from '../lib/chatAttachments'
 
 interface BandChatProps {
   currentUserId: string
@@ -9,10 +14,14 @@ interface BandChatProps {
 interface ChatMessage {
   id: string
   user_id: string
-  body: string
+  body: string | null
   created_at: string
   sender_email?: string | null
   sender_name?: string | null
+  attachment_path?: string | null
+  attachment_name?: string | null
+  attachment_type?: string | null
+  attachment_size?: number | null
 }
 
 interface MemberProfile {
@@ -122,12 +131,143 @@ function formatTime(iso: string): string {
   })
 }
 
+function AttachmentView({ msg }: { msg: ChatMessage }) {
+  const [url, setUrl] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+
+  const path = msg.attachment_path
+  useEffect(() => {
+    if (!path) return
+    let active = true
+    setLoading(true)
+
+    void getAttachmentSignedUrl(path).then((signed) => {
+      if (!active) return
+      setUrl(signed)
+      setLoading(false)
+    })
+
+    return () => {
+      active = false
+    }
+  }, [path])
+
+  if (!path) return null
+
+  const mime = (msg.attachment_type ?? '').toLowerCase()
+  const name = msg.attachment_name ?? 'príloha'
+  const sizeLabel = formatFileSize(msg.attachment_size)
+
+  if (loading && !url) {
+    return (
+      <div style={{ marginTop: '6px', fontSize: '12px', color: 'rgba(255,255,255,0.7)' }}>
+        Načítavam prílohu...
+      </div>
+    )
+  }
+
+  if (!url) {
+    return (
+      <div style={{ marginTop: '6px', fontSize: '12px', color: '#FCA5A5' }}>
+        Prílohu {name} sa nepodarilo načítať.
+      </div>
+    )
+  }
+
+  if (mime.startsWith('image/')) {
+    return (
+      <a
+        href={url}
+        target="_blank"
+        rel="noreferrer"
+        style={{ display: 'block', marginTop: '6px' }}
+      >
+        <img
+          src={url}
+          alt={name}
+          loading="lazy"
+          style={{
+            maxWidth: '100%',
+            maxHeight: '280px',
+            borderRadius: '10px',
+            display: 'block',
+            objectFit: 'cover',
+            border: '1px solid rgba(255,255,255,0.16)',
+          }}
+        />
+      </a>
+    )
+  }
+
+  if (mime.startsWith('audio/')) {
+    return (
+      <div
+        style={{
+          marginTop: '6px',
+          padding: '8px',
+          borderRadius: '10px',
+          backgroundColor: 'rgba(0, 0, 0, 0.28)',
+          border: '1px solid rgba(255,255,255,0.14)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '6px',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px' }}>
+          <Music size={14} />
+          <span style={{ fontWeight: 600, wordBreak: 'break-all' }}>{name}</span>
+          {sizeLabel && (
+            <span style={{ color: 'rgba(255,255,255,0.6)', flexShrink: 0 }}>({sizeLabel})</span>
+          )}
+        </div>
+        <audio controls src={url} preload="metadata" style={{ width: '100%', height: '34px' }} />
+      </div>
+    )
+  }
+
+  return (
+    <a
+      href={url}
+      download={name}
+      target="_blank"
+      rel="noreferrer"
+      style={{
+        marginTop: '6px',
+        padding: '8px 10px',
+        borderRadius: '10px',
+        backgroundColor: 'rgba(0, 0, 0, 0.28)',
+        border: '1px solid rgba(255,255,255,0.16)',
+        color: '#FFFFFF',
+        textDecoration: 'none',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: '10px',
+        fontSize: '12px',
+      }}
+    >
+      <span style={{ display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0 }}>
+        <FileText size={15} style={{ flexShrink: 0 }} />
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {name}
+        </span>
+      </span>
+      <span style={{ display: 'flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
+        {sizeLabel && <span style={{ color: 'rgba(255,255,255,0.65)' }}>{sizeLabel}</span>}
+        <Download size={14} />
+      </span>
+    </a>
+  )
+}
+
 export function BandChat({ currentUserId }: BandChatProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [draft, setDraft] = useState('')
+  const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [sending, setSending] = useState(false)
   const [errorText, setErrorText] = useState<string | null>(null)
   const bottomRef = useRef<HTMLDivElement | null>(null)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => {
     let active = true
@@ -137,7 +277,9 @@ export function BandChat({ currentUserId }: BandChatProps) {
 
       const primary = await supabase
         .from('messages')
-        .select('id, user_id, body, created_at, sender_email, sender_name')
+        .select(
+          'id, user_id, body, created_at, sender_email, sender_name, attachment_path, attachment_name, attachment_type, attachment_size'
+        )
         .order('created_at', { ascending: true })
         .limit(120)
 
@@ -164,7 +306,7 @@ export function BandChat({ currentUserId }: BandChatProps) {
       setMessages((fallback.data ?? []) as ChatMessage[])
     }
 
-    loadMessages()
+    void loadMessages()
 
     const channel = supabase
       .channel('band-hub-chat-stream')
@@ -182,7 +324,7 @@ export function BandChat({ currentUserId }: BandChatProps) {
 
     return () => {
       active = false
-      supabase.removeChannel(channel)
+      void supabase.removeChannel(channel)
     }
   }, [])
 
@@ -190,41 +332,81 @@ export function BandChat({ currentUserId }: BandChatProps) {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages.length])
 
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] ?? null
+    if (!file) return
+    if (file.size > 25 * 1024 * 1024) {
+      setErrorText('Súbor je príliš veľký (maximum je 25 MB).')
+      e.target.value = ''
+      return
+    }
+    setErrorText(null)
+    setSelectedFile(file)
+  }
+
+  const clearSelectedFile = () => {
+    setSelectedFile(null)
+    if (fileInputRef.current) fileInputRef.current.value = ''
+  }
+
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault()
     const text = draft.trim()
-    if (!text || sending) return
+    if ((!text && !selectedFile) || sending) return
 
     setSending(true)
-    setDraft('')
     setErrorText(null)
 
-    const { data: authData } = await supabase.auth.getUser()
-    const email = authData.user?.email ?? null
-    const emailPrefix = getEmailPrefix(email)
-    const mappedName =
-      MEMBER_PROFILES_BY_ID[currentUserId]?.name ||
-      (emailPrefix && MEMBER_PROFILES_BY_EMAIL[emailPrefix]?.name) ||
-      (authData.user?.user_metadata?.full_name as string | undefined) ||
-      (authData.user?.user_metadata?.name as string | undefined) ||
-      null
+    try {
+      let attachmentMeta: {
+        attachment_path: string
+        attachment_name: string
+        attachment_type: string
+        attachment_size: number
+      } | null = null
 
-    const insertRes = await supabase.from('messages').insert({
-      user_id: currentUserId,
-      body: text,
-      sender_email: email,
-      sender_name: mappedName,
-    })
+      if (selectedFile) {
+        attachmentMeta = await uploadChatAttachment(selectedFile, currentUserId)
+      }
 
-    if (insertRes.error) {
-      await supabase.from('messages').insert({
+      const { data: authData } = await supabase.auth.getUser()
+      const email = authData.user?.email ?? null
+      const emailPrefix = getEmailPrefix(email)
+      const mappedName =
+        MEMBER_PROFILES_BY_ID[currentUserId]?.name ||
+        (emailPrefix && MEMBER_PROFILES_BY_EMAIL[emailPrefix]?.name) ||
+        (authData.user?.user_metadata?.full_name as string | undefined) ||
+        (authData.user?.user_metadata?.name as string | undefined) ||
+        null
+
+      const payload = {
         user_id: currentUserId,
-        body: text,
-      })
-    }
+        body: text || null,
+        sender_email: email,
+        sender_name: mappedName,
+        ...(attachmentMeta ?? {}),
+      }
 
-    setSending(false)
+      const insertRes = await supabase.from('messages').insert(payload)
+      if (insertRes.error) {
+        const fallbackRes = await supabase.from('messages').insert({
+          user_id: currentUserId,
+          body: text || (attachmentMeta ? attachmentMeta.attachment_name : ''),
+          ...(attachmentMeta ?? {}),
+        })
+        if (fallbackRes.error) throw fallbackRes.error
+      }
+
+      setDraft('')
+      clearSelectedFile()
+    } catch (err) {
+      setErrorText(err instanceof Error ? err.message : 'Nepodarilo sa odoslať správu.')
+    } finally {
+      setSending(false)
+    }
   }
+
+  const canSend = Boolean(draft.trim() || selectedFile) && !sending
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
@@ -249,7 +431,7 @@ export function BandChat({ currentUserId }: BandChatProps) {
               fontSize: '13px',
             }}
           >
-            Chyba načítání chatu: {errorText}
+            {errorText}
           </div>
         )}
 
@@ -292,9 +474,14 @@ export function BandChat({ currentUserId }: BandChatProps) {
                     {formatTime(msg.created_at)}
                   </span>
                 </div>
-                <div style={{ fontSize: '14px', lineHeight: 1.35, color: '#FFFFFF' }}>
-                  {msg.body}
-                </div>
+
+                {msg.body && (
+                  <div style={{ fontSize: '14px', lineHeight: 1.35, color: '#FFFFFF' }}>
+                    {msg.body}
+                  </div>
+                )}
+
+                <AttachmentView msg={msg} />
               </div>
             </div>
           )
@@ -302,52 +489,130 @@ export function BandChat({ currentUserId }: BandChatProps) {
         <div ref={bottomRef} />
       </div>
 
-      <form
-        onSubmit={handleSend}
+      <div
         style={{
-          display: 'flex',
-          gap: '8px',
-          padding: '10px 14px 12px',
           backgroundColor: 'rgba(16, 16, 20, 0.78)',
           backdropFilter: 'blur(8px)',
           WebkitBackdropFilter: 'blur(8px)',
           borderTop: '1px solid rgba(255,255,255,0.12)',
         }}
       >
-        <input
-          type="text"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder="Napíš správu kapele..."
+        {selectedFile && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '8px',
+              padding: '8px 14px 0',
+              fontSize: '12px',
+              color: '#E4E4E7',
+            }}
+          >
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              Príloha: <strong>{selectedFile.name}</strong> ({formatFileSize(selectedFile.size)})
+            </span>
+            <button
+              type="button"
+              onClick={clearSelectedFile}
+              aria-label="Zrušiť prílohu"
+              style={{
+                background: 'rgba(255,255,255,0.1)',
+                border: 'none',
+                borderRadius: '999px',
+                color: '#FFFFFF',
+                width: '22px',
+                height: '22px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+                flexShrink: 0,
+              }}
+            >
+              <X size={13} />
+            </button>
+          </div>
+        )}
+
+        <form
+          onSubmit={(e) => void handleSend(e)}
           style={{
-            flex: 1,
-            backgroundColor: 'rgba(28, 28, 34, 0.85)',
-            border: '1px solid rgba(255,255,255,0.15)',
-            borderRadius: '12px',
-            padding: '11px 14px',
-            color: '#FFFFFF',
-            fontSize: '15px',
-          }}
-        />
-        <button
-          type="submit"
-          disabled={sending || !draft.trim()}
-          aria-label="Odoslať správu"
-          style={{
-            width: '46px',
-            borderRadius: '12px',
-            border: '1px solid rgba(244, 63, 94, 0.5)',
-            backgroundColor: 'rgba(185, 28, 28, 0.85)',
-            color: '#FFFFFF',
             display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            cursor: 'pointer',
+            gap: '8px',
+            padding: '10px 14px 12px',
           }}
         >
-          <Send size={18} />
-        </button>
-      </form>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*,audio/*,application/pdf,.zip,.doc,.docx,.txt"
+            onChange={handleFileChange}
+            style={{ display: 'none' }}
+          />
+
+          <button
+            type="button"
+            disabled={sending}
+            onClick={() => fileInputRef.current?.click()}
+            aria-label="Priložiť súbor"
+            style={{
+              width: '44px',
+              borderRadius: '12px',
+              border: '1px solid rgba(255,255,255,0.15)',
+              backgroundColor: selectedFile
+                ? 'rgba(159, 18, 57, 0.45)'
+                : 'rgba(28, 28, 34, 0.85)',
+              color: '#FFFFFF',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              flexShrink: 0,
+            }}
+          >
+            <Paperclip size={18} />
+          </button>
+
+          <input
+            type="text"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder={selectedFile ? 'Pridaj popis k súboru...' : 'Napíš správu kapele...'}
+            style={{
+              flex: 1,
+              minWidth: 0,
+              backgroundColor: 'rgba(28, 28, 34, 0.85)',
+              border: '1px solid rgba(255,255,255,0.15)',
+              borderRadius: '12px',
+              padding: '11px 14px',
+              color: '#FFFFFF',
+              fontSize: '15px',
+            }}
+          />
+
+          <button
+            type="submit"
+            disabled={!canSend}
+            aria-label="Odoslať správu"
+            style={{
+              width: '46px',
+              borderRadius: '12px',
+              border: '1px solid rgba(244, 63, 94, 0.5)',
+              backgroundColor: 'rgba(185, 28, 28, 0.85)',
+              color: '#FFFFFF',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: canSend ? 'pointer' : 'not-allowed',
+              opacity: canSend ? 1 : 0.6,
+              flexShrink: 0,
+            }}
+          >
+            <Send size={18} />
+          </button>
+        </form>
+      </div>
     </div>
   )
 }
