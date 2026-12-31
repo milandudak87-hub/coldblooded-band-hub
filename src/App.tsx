@@ -5,6 +5,7 @@ import { BandHome, type AppTab } from './components/BandHome'
 import { BandChat } from './components/BandChat'
 import { BandFinances } from './components/BandFinances'
 import { BandEvents } from './components/BandEvents'
+import { BandRent } from './components/BandRent'
 
 const BAND_BG_LOGO_URL =
   'https://www.coldblooded.sk/user/documents/upload/IMG_20260517_202059.png'
@@ -261,7 +262,9 @@ export function App() {
         ? 'SKUPINOVÝ CHAT'
         : activeTab === 'finances'
           ? 'FINANCIE'
-          : 'KONCERTY & KALENDÁR'
+          : activeTab === 'rent'
+            ? 'NÁJOM'
+            : 'KONCERTY & KALENDÁR'
 
   return (
     <div
@@ -363,6 +366,7 @@ export function App() {
         {activeTab === 'chat' && <BandChat currentUserId={userId} />}
         {activeTab === 'finances' && <BandFinances currentUserId={userId} />}
         {activeTab === 'events' && <BandEvents currentUserId={userId} />}
+        {activeTab === 'rent' && <BandRent currentUserId={userId} />}
       </main>
 
       <nav
