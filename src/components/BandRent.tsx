@@ -21,6 +21,9 @@ interface RentRow {
 }
 
 const ADMIN_USER_ID = 'ef147703-7091-4d10-91db-36f7d837e4e6'
+const MONTHLY_RENT_TOTAL_EUR = 100
+const MEMBER_COUNT = 3
+const DEFAULT_MEMBER_SHARE = Number((MONTHLY_RENT_TOTAL_EUR / MEMBER_COUNT).toFixed(2))
 
 const MEMBERS: Array<{
   key: MemberKey
@@ -36,7 +39,7 @@ const MEMBERS: Array<{
     shortName: 'Miňo',
     color: '#FB7185',
     defaultDueDay: 28,
-    defaultAmount: 0,
+    defaultAmount: DEFAULT_MEMBER_SHARE,
   },
   {
     key: 'michal',
@@ -44,7 +47,7 @@ const MEMBERS: Array<{
     shortName: 'Michal',
     color: '#38BDF8',
     defaultDueDay: 29,
-    defaultAmount: 0,
+    defaultAmount: DEFAULT_MEMBER_SHARE,
   },
   {
     key: 'misko',
@@ -52,7 +55,7 @@ const MEMBERS: Array<{
     shortName: 'Miško',
     color: '#F59E0B',
     defaultDueDay: 30,
-    defaultAmount: 0,
+    defaultAmount: DEFAULT_MEMBER_SHARE,
   },
 ]
 
@@ -83,9 +86,15 @@ function formatDueDate(year: number, month: number, day: number): string {
   return `${String(safeDay).padStart(2, '0')}.${String(month).padStart(2, '0')}.${year}`
 }
 
-function getMonthPeriod(year: number, month: number): { year: number; month: number } {
-  if (month >= 1) return { year, month }
-  return { year: year - 1, month: 12 }
+function shiftMonthPeriod(
+  year: number,
+  month: number,
+  deltaMonths: number
+): { year: number; month: number } {
+  const total = year * 12 + (month - 1) + deltaMonths
+  const nextYear = Math.floor(total / 12)
+  const nextMonth = (total % 12) + 1
+  return { year: nextYear, month: nextMonth }
 }
 
 export function BandRent({ currentUserId }: BandRentProps) {
@@ -107,39 +116,39 @@ export function BandRent({ currentUserId }: BandRentProps) {
   )
 
   const previousPeriod = useMemo(
-    () => getMonthPeriod(currentYear, currentMonth - 1),
+    () => shiftMonthPeriod(currentYear, currentMonth, -1),
+    [currentYear, currentMonth]
+  )
+
+  const nextPeriod = useMemo(
+    () => shiftMonthPeriod(currentYear, currentMonth, 1),
     [currentYear, currentMonth]
   )
 
   const quickCheckPeriods = useMemo(() => {
     if (year === currentYear) {
       return [
-        {
-          year: previousPeriod.year,
-          month: previousPeriod.month,
-          label: 'Mesiac späť',
-        },
-        {
-          year: currentYear,
-          month: currentMonth,
-          label: 'Aktuálny mesiac',
-        },
+        { year: previousPeriod.year, month: previousPeriod.month, label: 'Mesiac späť' },
+        { year: currentYear, month: currentMonth, label: 'Aktuálny' },
+        { year: nextPeriod.year, month: nextPeriod.month, label: '1 mesiac dopredu' },
       ]
     }
     return [
       { year, month: 12, label: 'Koniec roka' },
-      { year, month: 11, label: 'Mesiac pred koncom' },
+      { year, month: 11, label: 'Mesiac späť' },
     ]
-  }, [year, currentYear, currentMonth, previousPeriod])
+  }, [year, currentYear, currentMonth, previousPeriod, nextPeriod])
 
   const loadRowsForView = async (targetYear: number) => {
     setLoading(true)
     setErrorText(null)
 
-    const yearsToFetch =
-      targetYear === currentYear && previousPeriod.year !== currentYear
-        ? [previousPeriod.year, targetYear]
-        : [targetYear]
+    const yearsSet = new Set<number>([targetYear])
+    if (targetYear === currentYear) {
+      yearsSet.add(previousPeriod.year)
+      yearsSet.add(nextPeriod.year)
+    }
+    const yearsToFetch = Array.from(yearsSet)
 
     const { data, error } = await supabase
       .from('band_rent_payments')
@@ -206,11 +215,7 @@ export function BandRent({ currentUserId }: BandRentProps) {
       .channel(`band-rent-${year}`)
       .on(
         'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'band_rent_payments',
-        },
+        { event: '*', schema: 'public', table: 'band_rent_payments' },
         () => {
           loadRowsForView(year)
         }
@@ -352,7 +357,8 @@ export function BandRent({ currentUserId }: BandRentProps) {
             <div style={{ fontSize: '17px', fontWeight: 800 }}>Nájom – prehľad {year}</div>
             <div style={{ fontSize: '12px', color: 'rgba(255,255,255,0.75)' }}>
               Zaplatené: <strong>{stats.paidSlots} / {stats.totalSlots}</strong> ·{' '}
-              {stats.paidAmount.toFixed(2)} € / {stats.totalAmount.toFixed(2)} €
+              {stats.paidAmount.toFixed(2)} € / {stats.totalAmount.toFixed(2)} € · podiel{' '}
+              <strong>{DEFAULT_MEMBER_SHARE.toFixed(2)} €</strong>/člen (100 € / 3)
             </div>
           </div>
 
@@ -380,7 +386,7 @@ export function BandRent({ currentUserId }: BandRentProps) {
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))',
             gap: '8px',
           }}
         >
@@ -492,6 +498,8 @@ export function BandRent({ currentUserId }: BandRentProps) {
             const monthName = MONTH_NAMES[month - 1]
             const isPrevMonthCard =
               year === previousPeriod.year && month === previousPeriod.month
+            const isNextMonthCard =
+              year === nextPeriod.year && month === nextPeriod.month
             const monthPaidCount = MEMBERS.filter(
               (m) => rowMap.get(`${year}-${month}-${m.key}`)?.paid
             ).length
@@ -505,7 +513,9 @@ export function BandRent({ currentUserId }: BandRentProps) {
                   WebkitBackdropFilter: 'blur(4px)',
                   border: isPrevMonthCard
                     ? '1px solid rgba(244, 63, 94, 0.55)'
-                    : '1px solid rgba(255,255,255,0.13)',
+                    : isNextMonthCard
+                      ? '1px solid rgba(56, 189, 248, 0.45)'
+                      : '1px solid rgba(255,255,255,0.13)',
                   borderRadius: '14px',
                   padding: '12px',
                   display: 'flex',
@@ -534,6 +544,20 @@ export function BandRent({ currentUserId }: BandRentProps) {
                         }}
                       >
                         MESIAC SPÄŤ
+                      </span>
+                    )}
+                    {isNextMonthCard && (
+                      <span
+                        style={{
+                          fontSize: '10px',
+                          fontWeight: 800,
+                          padding: '2px 7px',
+                          borderRadius: '999px',
+                          backgroundColor: 'rgba(56, 189, 248, 0.2)',
+                          color: '#7DD3FC',
+                        }}
+                      >
+                        +1 MESIAC
                       </span>
                     )}
                   </div>
@@ -624,7 +648,7 @@ export function BandRent({ currentUserId }: BandRentProps) {
                         <input
                           type="number"
                           min={0}
-                          step="1"
+                          step="0.01"
                           value={draftAmount}
                           disabled={busy}
                           onChange={(e) =>
@@ -640,7 +664,7 @@ export function BandRent({ currentUserId }: BandRentProps) {
                           }}
                           title="Suma (€)"
                           style={{
-                            width: '68px',
+                            width: '72px',
                             backgroundColor: 'rgba(15,15,20,0.85)',
                             color: '#FFFFFF',
                             border: '1px solid rgba(255,255,255,0.18)',
@@ -655,11 +679,11 @@ export function BandRent({ currentUserId }: BandRentProps) {
                           style={{
                             fontSize: '12px',
                             fontWeight: 700,
-                            minWidth: '52px',
+                            minWidth: '58px',
                             textAlign: 'right',
                           }}
                         >
-                          {amount.toFixed(0)} €
+                          {amount.toFixed(2)} €
                         </span>
                       )}
 
