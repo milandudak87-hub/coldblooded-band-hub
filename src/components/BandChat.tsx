@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Send, Paperclip, X, FileText, Download, Music } from 'lucide-react'
+import { Send, Paperclip, X, FileText, Download, Music, Eye } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import {
   uploadChatAttachment,
@@ -24,8 +24,15 @@ interface ChatMessage {
   attachment_size?: number | null
 }
 
+interface MessageReadRow {
+  message_id: string
+  user_id: string
+  seen_at: string
+}
+
 interface MemberProfile {
   name: string
+  shortName: string
   nameColor: string
   bubbleBg: string
   border: string
@@ -34,18 +41,21 @@ interface MemberProfile {
 const MEMBER_PROFILES_BY_ID: Record<string, MemberProfile> = {
   'ef147703-7091-4d10-91db-36f7d837e4e6': {
     name: 'Miňo (gitara)',
+    shortName: 'Miňo',
     nameColor: '#FB7185',
     bubbleBg: 'rgba(159, 18, 57, 0.36)',
     border: 'rgba(244, 63, 94, 0.55)',
   },
   '20e8627b-e9a0-4115-8610-de04651cc1a3': {
     name: 'Michal (gitara)',
+    shortName: 'Michal',
     nameColor: '#38BDF8',
     bubbleBg: 'rgba(14, 116, 144, 0.34)',
     border: 'rgba(56, 189, 248, 0.45)',
   },
   'fa16a922-9aca-4c4f-948b-67827c9100b9': {
     name: 'Miško (bicie)',
+    shortName: 'Miško',
     nameColor: '#F59E0B',
     bubbleBg: 'rgba(146, 64, 14, 0.34)',
     border: 'rgba(245, 158, 11, 0.45)',
@@ -61,18 +71,21 @@ const MEMBER_PROFILES_BY_EMAIL: Record<string, MemberProfile> = {
 const MEMBER_PALETTE: MemberProfile[] = [
   {
     name: 'Člen kapely',
+    shortName: 'Člen',
     nameColor: '#A855F7',
     bubbleBg: 'rgba(88, 28, 135, 0.34)',
     border: 'rgba(168, 85, 247, 0.45)',
   },
   {
     name: 'Člen kapely',
+    shortName: 'Člen',
     nameColor: '#22C55E',
     bubbleBg: 'rgba(20, 83, 45, 0.34)',
     border: 'rgba(34, 197, 94, 0.45)',
   },
   {
     name: 'Člen kapely',
+    shortName: 'Člen',
     nameColor: '#EC4899',
     bubbleBg: 'rgba(131, 24, 67, 0.34)',
     border: 'rgba(236, 72, 153, 0.45)',
@@ -106,10 +119,12 @@ function resolveMemberProfile(msg: ChatMessage, isMe: boolean): MemberProfile {
     msg.sender_name?.trim() ||
     emailPrefix ||
     (isMe ? 'Miňo (gitara)' : 'Člen kapely')
+  const shortName = name.split(' ')[0] || 'Člen'
 
   if (isMe) {
     return {
       name,
+      shortName,
       nameColor: '#FB7185',
       bubbleBg: 'rgba(159, 18, 57, 0.36)',
       border: 'rgba(244, 63, 94, 0.55)',
@@ -118,10 +133,15 @@ function resolveMemberProfile(msg: ChatMessage, isMe: boolean): MemberProfile {
 
   return {
     name,
+    shortName,
     nameColor: fallbackPalette.nameColor,
     bubbleBg: fallbackPalette.bubbleBg,
     border: fallbackPalette.border,
   }
+}
+
+function resolveShortNameByUserId(userId: string): string {
+  return MEMBER_PROFILES_BY_ID[userId]?.shortName ?? `Člen (${userId.slice(0, 4)})`
 }
 
 function formatTime(iso: string): string {
@@ -262,17 +282,20 @@ function AttachmentView({ msg }: { msg: ChatMessage }) {
 
 export function BandChat({ currentUserId }: BandChatProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [readsByMessage, setReadsByMessage] = useState<Record<string, MessageReadRow[]>>({})
+  const [expandedMessageId, setExpandedMessageId] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [sending, setSending] = useState(false)
   const [errorText, setErrorText] = useState<string | null>(null)
   const bottomRef = useRef<HTMLDivElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const markedReadIdsRef = useRef<Set<string>>(new Set())
 
   useEffect(() => {
     let active = true
 
-    const loadMessages = async () => {
+    const loadMessagesAndReads = async () => {
       setErrorText(null)
 
       const primary = await supabase
@@ -285,30 +308,50 @@ export function BandChat({ currentUserId }: BandChatProps) {
 
       if (!active) return
 
+      let loadedMessages: ChatMessage[] = []
       if (!primary.error && primary.data) {
-        setMessages(primary.data as ChatMessage[])
-        return
+        loadedMessages = primary.data as ChatMessage[]
+      } else {
+        const fallback = await supabase
+          .from('messages')
+          .select('*')
+          .order('created_at', { ascending: true })
+          .limit(120)
+
+        if (!active) return
+        if (fallback.error) {
+          setErrorText(fallback.error.message)
+          return
+        }
+        loadedMessages = (fallback.data ?? []) as ChatMessage[]
       }
 
-      const fallback = await supabase
-        .from('messages')
-        .select('*')
-        .order('created_at', { ascending: true })
-        .limit(120)
+      setMessages(loadedMessages)
 
-      if (!active) return
+      const ids = loadedMessages.map((m) => m.id)
+      if (ids.length === 0) return
 
-      if (fallback.error) {
-        setErrorText(fallback.error.message)
-        return
+      const readsRes = await supabase
+        .from('message_reads')
+        .select('message_id, user_id, seen_at')
+        .in('message_id', ids)
+
+      if (!active || readsRes.error || !readsRes.data) return
+
+      const grouped: Record<string, MessageReadRow[]> = {}
+      for (const row of readsRes.data as MessageReadRow[]) {
+        if (!grouped[row.message_id]) grouped[row.message_id] = []
+        grouped[row.message_id].push(row)
+        if (row.user_id === currentUserId) {
+          markedReadIdsRef.current.add(row.message_id)
+        }
       }
-
-      setMessages((fallback.data ?? []) as ChatMessage[])
+      setReadsByMessage(grouped)
     }
 
-    void loadMessages()
+    void loadMessagesAndReads()
 
-    const channel = supabase
+    const msgChannel = supabase
       .channel('band-hub-chat-stream')
       .on(
         'postgres_changes',
@@ -322,15 +365,68 @@ export function BandChat({ currentUserId }: BandChatProps) {
       )
       .subscribe()
 
+    const readsChannel = supabase
+      .channel('band-hub-chat-reads')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'message_reads' },
+        (payload: { new?: MessageReadRow; old?: MessageReadRow }) => {
+          const row = payload.new
+          if (!row?.message_id || !row?.user_id) return
+          setReadsByMessage((prev) => {
+            const current = prev[row.message_id] ?? []
+            const filtered = current.filter((r) => r.user_id !== row.user_id)
+            return {
+              ...prev,
+              [row.message_id]: [...filtered, row],
+            }
+          })
+        }
+      )
+      .subscribe()
+
     return () => {
       active = false
-      void supabase.removeChannel(channel)
+      void supabase.removeChannel(msgChannel)
+      void supabase.removeChannel(readsChannel)
     }
-  }, [])
+  }, [currentUserId])
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages.length])
+
+  useEffect(() => {
+    if (document.hidden || messages.length === 0) return
+
+    const unreadIds = messages
+      .filter((m) => m.user_id !== currentUserId && !markedReadIdsRef.current.has(m.id))
+      .map((m) => m.id)
+
+    if (unreadIds.length === 0) return
+
+    const nowIso = new Date().toISOString()
+    unreadIds.forEach((id) => markedReadIdsRef.current.add(id))
+
+    setReadsByMessage((prev) => {
+      const next = { ...prev }
+      for (const id of unreadIds) {
+        const list = next[id] ?? []
+        if (!list.some((r) => r.user_id === currentUserId)) {
+          next[id] = [...list, { message_id: id, user_id: currentUserId, seen_at: nowIso }]
+        }
+      }
+      return next
+    })
+
+    const rows = unreadIds.map((message_id) => ({
+      message_id,
+      user_id: currentUserId,
+      seen_at: nowIso,
+    }))
+
+    void supabase.from('message_reads').upsert(rows, { onConflict: 'message_id,user_id' })
+  }, [messages, currentUserId])
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0] ?? null
@@ -438,6 +534,10 @@ export function BandChat({ currentUserId }: BandChatProps) {
         {messages.map((msg) => {
           const isMe = msg.user_id === currentUserId
           const profile = resolveMemberProfile(msg, isMe)
+          const readers = (readsByMessage[msg.id] ?? []).filter(
+            (r) => r.user_id !== msg.user_id
+          )
+          const isExpanded = expandedMessageId === msg.id
 
           return (
             <div
@@ -448,6 +548,9 @@ export function BandChat({ currentUserId }: BandChatProps) {
               }}
             >
               <div
+                onClick={() =>
+                  setExpandedMessageId((prev) => (prev === msg.id ? null : msg.id))
+                }
                 style={{
                   maxWidth: '78%',
                   backgroundColor: profile.bubbleBg,
@@ -457,6 +560,7 @@ export function BandChat({ currentUserId }: BandChatProps) {
                   borderRadius: '14px',
                   padding: '9px 12px',
                   boxShadow: '0 6px 18px rgba(0, 0, 0, 0.25)',
+                  cursor: 'pointer',
                 }}
               >
                 <div
@@ -482,6 +586,48 @@ export function BandChat({ currentUserId }: BandChatProps) {
                 )}
 
                 <AttachmentView msg={msg} />
+
+                <div
+                  style={{
+                    marginTop: '5px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: isMe ? 'flex-end' : 'flex-start',
+                    gap: '4px',
+                    fontSize: '11px',
+                    color: 'rgba(255,255,255,0.68)',
+                  }}
+                >
+                  <Eye size={12} />
+                  {readers.length > 0 ? (
+                    <span>
+                      Videl: {readers.map((r) => resolveShortNameByUserId(r.user_id)).join(', ')}
+                    </span>
+                  ) : (
+                    <span>Zatiaľ nikto</span>
+                  )}
+                </div>
+
+                {isExpanded && readers.length > 0 && (
+                  <div
+                    style={{
+                      marginTop: '5px',
+                      paddingTop: '5px',
+                      borderTop: '1px solid rgba(255,255,255,0.14)',
+                      fontSize: '11px',
+                      color: 'rgba(255,255,255,0.78)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '2px',
+                    }}
+                  >
+                    {readers.map((r) => (
+                      <div key={r.user_id}>
+                        {resolveShortNameByUserId(r.user_id)} · {formatTime(r.seen_at)}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           )
