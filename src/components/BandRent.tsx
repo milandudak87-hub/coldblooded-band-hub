@@ -71,6 +71,8 @@ const MONTH_NAMES = [
   'December',
 ]
 
+const ORDERED_MONTHS = [12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]
+
 function clampDueDay(year: number, month: number, day: number): number {
   const maxDay = new Date(year, month, 0).getDate()
   return Math.max(1, Math.min(day, maxDay))
@@ -111,7 +113,7 @@ export function BandRent({ currentUserId }: BandRentProps) {
 
   const quickCheckPeriods = useMemo(() => {
     if (year === currentYear) {
-      const list: Array<{ year: number; month: number; label: string }> = [
+      return [
         {
           year: previousPeriod.year,
           month: previousPeriod.month,
@@ -123,7 +125,6 @@ export function BandRent({ currentUserId }: BandRentProps) {
           label: 'Aktuálny mesiac',
         },
       ]
-      return list
     }
     return [
       { year, month: 12, label: 'Koniec roka' },
@@ -315,11 +316,6 @@ export function BandRent({ currentUserId }: BandRentProps) {
     setSavingKey(null)
   }
 
-  const orderedMonths = useMemo(
-    () => [12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
-    []
-  )
-
   return (
     <div
       style={{
@@ -344,7 +340,14 @@ export function BandRent({ currentUserId }: BandRentProps) {
           gap: '10px',
         }}
       >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '8px',
+          }}
+        >
           <div>
             <div style={{ fontSize: '17px', fontWeight: 800 }}>Nájom – prehľad {year}</div>
             <div style={{ fontSize: '12px', color: 'rgba(255,255,255,0.75)' }}>
@@ -404,7 +407,14 @@ export function BandRent({ currentUserId }: BandRentProps) {
                   gap: '4px',
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '6px',
+                  }}
+                >
                   <span style={{ fontSize: '12px', fontWeight: 800 }}>
                     {MONTH_NAMES[period.month - 1]} {period.year}
                   </span>
@@ -433,7 +443,9 @@ export function BandRent({ currentUserId }: BandRentProps) {
                   {allPaid ? <CheckCircle2 size={14} /> : <AlertTriangle size={14} />}
                   {allPaid
                     ? 'Všetko zaplatené (3/3)'
-                    : `Chýba ${unpaidMembers.length}/3: ${unpaidMembers.map((m) => m.shortName).join(', ')}`}
+                    : `Chýba ${unpaidMembers.length}/3: ${unpaidMembers
+                        .map((m) => m.shortName)
+                        .join(', ')}`}
                 </div>
               </div>
             )
@@ -476,7 +488,7 @@ export function BandRent({ currentUserId }: BandRentProps) {
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          {orderedMonths.map((month) => {
+          {ORDERED_MONTHS.map((month) => {
             const monthName = MONTH_NAMES[month - 1]
             const isPrevMonthCard =
               year === previousPeriod.year && month === previousPeriod.month
@@ -501,7 +513,13 @@ export function BandRent({ currentUserId }: BandRentProps) {
                   gap: '8px',
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                  }}
+                >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <span style={{ fontWeight: 800, fontSize: '14px' }}>{monthName}</span>
                     {isPrevMonthCard && (
@@ -614,10 +632,74 @@ export function BandRent({ currentUserId }: BandRentProps) {
                           }
                           onBlur={() => {
                             const parsed = Number(draftAmount)
-                            const safeAmount = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0
+                            const safeAmount =
+                              Number.isFinite(parsed) && parsed >= 0 ? parsed : 0
                             if (safeAmount !== amount) {
                               upsertRow(year, month, member.key, { amount: safeAmount })
                             }
                           }}
                           title="Suma (€)"
-                        
+                          style={{
+                            width: '68px',
+                            backgroundColor: 'rgba(15,15,20,0.85)',
+                            color: '#FFFFFF',
+                            border: '1px solid rgba(255,255,255,0.18)',
+                            borderRadius: '8px',
+                            padding: '5px 6px',
+                            fontSize: '12px',
+                            textAlign: 'right',
+                          }}
+                        />
+                      ) : (
+                        <span
+                          style={{
+                            fontSize: '12px',
+                            fontWeight: 700,
+                            minWidth: '52px',
+                            textAlign: 'right',
+                          }}
+                        >
+                          {amount.toFixed(0)} €
+                        </span>
+                      )}
+
+                      <button
+                        type="button"
+                        disabled={!isAdmin || busy}
+                        onClick={() => upsertRow(year, month, member.key, { paid: !paid })}
+                        aria-label={paid ? 'Označiť ako nezaplatené' : 'Označiť ako zaplatené'}
+                        style={{
+                          width: '34px',
+                          height: '34px',
+                          borderRadius: '9px',
+                          border: paid
+                            ? '1px solid rgba(74, 222, 128, 0.7)'
+                            : '1px solid rgba(255, 255, 255, 0.22)',
+                          backgroundColor: paid
+                            ? 'rgba(22, 163, 74, 0.85)'
+                            : 'rgba(255, 255, 255, 0.06)',
+                          color: '#FFFFFF',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          cursor: isAdmin ? 'pointer' : 'not-allowed',
+                          opacity: isAdmin ? 1 : 0.65,
+                        }}
+                      >
+                        {paid ? (
+                          <Check size={17} />
+                        ) : (
+                          <RotateCcw size={14} style={{ opacity: 0.45 }} />
+                        )}
+                      </button>
+                    </div>
+                  )
+                })}
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
