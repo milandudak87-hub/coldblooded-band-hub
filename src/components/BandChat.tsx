@@ -22,20 +22,20 @@ interface MemberProfile {
   border: string
 }
 
-const MEMBER_PROFILES_BY_EMAIL: Record<string, MemberProfile> = {
-  milandudak87: {
+const MEMBER_PROFILES_BY_ID: Record<string, MemberProfile> = {
+  'ef147703-7091-4d10-91db-36f7d837e4e6': {
     name: 'Miňo (gitara)',
     nameColor: '#FB7185',
     bubbleBg: 'rgba(159, 18, 57, 0.36)',
     border: 'rgba(244, 63, 94, 0.55)',
   },
-  'michal.ducky': {
+  '20e8627b-e9a0-4115-8610-de04651cc1a3': {
     name: 'Michal (gitara)',
     nameColor: '#38BDF8',
     bubbleBg: 'rgba(14, 116, 144, 0.34)',
     border: 'rgba(56, 189, 248, 0.45)',
   },
-  maslakmichal3481: {
+  'fa16a922-9aca-4c4f-948b-67827c9100b9': {
     name: 'Miško (bicie)',
     nameColor: '#F59E0B',
     bubbleBg: 'rgba(146, 64, 14, 0.34)',
@@ -43,7 +43,11 @@ const MEMBER_PROFILES_BY_EMAIL: Record<string, MemberProfile> = {
   },
 }
 
-const MEMBER_NAMES_BY_ID: Record<string, string> = {}
+const MEMBER_PROFILES_BY_EMAIL: Record<string, MemberProfile> = {
+  milandudak87: MEMBER_PROFILES_BY_ID['ef147703-7091-4d10-91db-36f7d837e4e6'],
+  'michal.ducky': MEMBER_PROFILES_BY_ID['20e8627b-e9a0-4115-8610-de04651cc1a3'],
+  maslakmichal3481: MEMBER_PROFILES_BY_ID['fa16a922-9aca-4c4f-948b-67827c9100b9'],
+}
 
 const MEMBER_PALETTE: MemberProfile[] = [
   {
@@ -78,48 +82,37 @@ function getEmailPrefix(email?: string | null): string {
   return (email ?? '').split('@')[0]?.trim().toLowerCase() ?? ''
 }
 
-function getMemberStyle(msg: ChatMessage, isMe: boolean) {
+function resolveMemberProfile(msg: ChatMessage, isMe: boolean): MemberProfile {
+  if (MEMBER_PROFILES_BY_ID[msg.user_id]) {
+    return MEMBER_PROFILES_BY_ID[msg.user_id]
+  }
+
   const emailPrefix = getEmailPrefix(msg.sender_email)
   if (emailPrefix && MEMBER_PROFILES_BY_EMAIL[emailPrefix]) {
-    const profile = MEMBER_PROFILES_BY_EMAIL[emailPrefix]
-    return {
-      nameColor: profile.nameColor,
-      bubbleBg: profile.bubbleBg,
-      border: profile.border,
-    }
+    return MEMBER_PROFILES_BY_EMAIL[emailPrefix]
   }
+
+  const fallbackPalette = MEMBER_PALETTE[hashUserId(msg.user_id) % MEMBER_PALETTE.length]
+  const name =
+    msg.sender_name?.trim() ||
+    emailPrefix ||
+    (isMe ? 'Miňo (gitara)' : 'Člen kapely')
 
   if (isMe) {
     return {
+      name,
       nameColor: '#FB7185',
       bubbleBg: 'rgba(159, 18, 57, 0.36)',
       border: 'rgba(244, 63, 94, 0.55)',
     }
   }
 
-  const palette = MEMBER_PALETTE[hashUserId(msg.user_id) % MEMBER_PALETTE.length]
   return {
-    nameColor: palette.nameColor,
-    bubbleBg: palette.bubbleBg,
-    border: palette.border,
+    name,
+    nameColor: fallbackPalette.nameColor,
+    bubbleBg: fallbackPalette.bubbleBg,
+    border: fallbackPalette.border,
   }
-}
-
-function resolveMemberName(msg: ChatMessage, isMe: boolean): string {
-  const emailPrefix = getEmailPrefix(msg.sender_email)
-  if (emailPrefix && MEMBER_PROFILES_BY_EMAIL[emailPrefix]) {
-    return MEMBER_PROFILES_BY_EMAIL[emailPrefix].name
-  }
-  if (MEMBER_NAMES_BY_ID[msg.user_id]) {
-    return MEMBER_NAMES_BY_ID[msg.user_id]
-  }
-  if (msg.sender_name?.trim()) {
-    return msg.sender_name.trim()
-  }
-  if (isMe) {
-    return 'Miňo (gitara)'
-  }
-  return emailPrefix || 'Člen kapely'
 }
 
 function formatTime(iso: string): string {
@@ -155,7 +148,6 @@ export function BandChat({ currentUserId }: BandChatProps) {
         return
       }
 
-      // Fallback, pokud tabulka ještě nemá sloupce sender_email / sender_name
       const fallback = await supabase
         .from('messages')
         .select('*')
@@ -211,8 +203,8 @@ export function BandChat({ currentUserId }: BandChatProps) {
     const email = authData.user?.email ?? null
     const emailPrefix = getEmailPrefix(email)
     const mappedName =
+      MEMBER_PROFILES_BY_ID[currentUserId]?.name ||
       (emailPrefix && MEMBER_PROFILES_BY_EMAIL[emailPrefix]?.name) ||
-      MEMBER_NAMES_BY_ID[currentUserId] ||
       (authData.user?.user_metadata?.full_name as string | undefined) ||
       (authData.user?.user_metadata?.name as string | undefined) ||
       null
@@ -263,8 +255,7 @@ export function BandChat({ currentUserId }: BandChatProps) {
 
         {messages.map((msg) => {
           const isMe = msg.user_id === currentUserId
-          const style = getMemberStyle(msg, isMe)
-          const label = resolveMemberName(msg, isMe)
+          const profile = resolveMemberProfile(msg, isMe)
 
           return (
             <div
@@ -277,10 +268,10 @@ export function BandChat({ currentUserId }: BandChatProps) {
               <div
                 style={{
                   maxWidth: '78%',
-                  backgroundColor: style.bubbleBg,
+                  backgroundColor: profile.bubbleBg,
                   backdropFilter: 'blur(4px)',
                   WebkitBackdropFilter: 'blur(4px)',
-                  border: `1px solid ${style.border}`,
+                  border: `1px solid ${profile.border}`,
                   borderRadius: '14px',
                   padding: '9px 12px',
                   boxShadow: '0 6px 18px rgba(0, 0, 0, 0.25)',
@@ -294,8 +285,8 @@ export function BandChat({ currentUserId }: BandChatProps) {
                     marginBottom: '3px',
                   }}
                 >
-                  <span style={{ fontSize: '12px', fontWeight: 800, color: style.nameColor }}>
-                    {label}
+                  <span style={{ fontSize: '12px', fontWeight: 800, color: profile.nameColor }}>
+                    {profile.name}
                   </span>
                   <span style={{ fontSize: '11px', color: 'rgba(255,255,255,0.62)' }}>
                     {formatTime(msg.created_at)}
