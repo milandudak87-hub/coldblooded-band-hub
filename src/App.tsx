@@ -6,6 +6,9 @@ import { BandChat } from './components/BandChat'
 import { BandFinances } from './components/BandFinances'
 import { BandEvents } from './components/BandEvents'
 
+const BAND_BG_LOGO_URL =
+  'https://www.coldblooded.sk/user/documents/upload/IMG_20260517_202059.png'
+
 interface IncomingToast {
   id: string
   body: string
@@ -13,7 +16,9 @@ interface IncomingToast {
 
 function playMessageBeep() {
   try {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
     if (!AudioCtx) return
     const ctx = new AudioCtx()
     const osc = ctx.createOscillator()
@@ -123,19 +128,42 @@ export function App() {
     await supabase.auth.signOut()
   }
 
+  const backgroundLayer = (
+    <div
+      aria-hidden="true"
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 0,
+        pointerEvents: 'none',
+        backgroundColor: 'var(--bg-main)',
+        backgroundImage: `
+          radial-gradient(circle at center, rgba(10, 10, 12, 0.55) 0%, rgba(10, 10, 12, 0.92) 78%),
+          url("${BAND_BG_LOGO_URL}")
+        `,
+        backgroundSize: 'cover, min(88vw, 520px) auto',
+        backgroundPosition: 'center, center 44%',
+        backgroundRepeat: 'no-repeat, no-repeat',
+        opacity: 0.42,
+        filter: 'contrast(1.08) saturate(0.85)',
+      }}
+    />
+  )
+
   if (authLoading) {
     return (
       <div
         style={{
+          position: 'relative',
           height: '100dvh',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: 'var(--bg-main)',
           color: 'var(--text-secondary)',
         }}
       >
-        Načítavam...
+        {backgroundLayer}
+        <span style={{ position: 'relative', zIndex: 1 }}>Načítavam...</span>
       </div>
     )
   }
@@ -144,20 +172,24 @@ export function App() {
     return (
       <div
         style={{
+          position: 'relative',
           minHeight: '100dvh',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
           padding: '16px',
-          backgroundColor: 'var(--bg-main)',
         }}
       >
+        {backgroundLayer}
         <form
           onSubmit={handleLogin}
           style={{
+            position: 'relative',
+            zIndex: 1,
             width: '100%',
             maxWidth: '380px',
-            backgroundColor: 'var(--bg-card)',
+            backgroundColor: 'rgba(24, 24, 27, 0.88)',
+            backdropFilter: 'blur(8px)',
             border: '1px solid var(--border-subtle)',
             borderRadius: '14px',
             padding: '20px',
@@ -234,17 +266,21 @@ export function App() {
         height: '100dvh',
         display: 'flex',
         flexDirection: 'column',
-        backgroundColor: 'var(--bg-main)',
         color: '#FFFFFF',
       }}
     >
+      {backgroundLayer}
+
       <header
         style={{
+          position: 'relative',
+          zIndex: 2,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
           padding: '12px 16px',
-          backgroundColor: 'var(--bg-elevated)',
+          backgroundColor: 'rgba(20, 20, 23, 0.9)',
+          backdropFilter: 'blur(10px)',
           borderBottom: '1px solid var(--border-subtle)',
         }}
       >
@@ -315,7 +351,7 @@ export function App() {
         </button>
       )}
 
-      <main style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+      <main style={{ position: 'relative', zIndex: 1, flex: 1, minHeight: 0, overflow: 'hidden' }}>
         {activeTab === 'home' && (
           <BandHome onNavigate={openTab} unreadMessages={unreadMessages} />
         )}
@@ -326,9 +362,12 @@ export function App() {
 
       <nav
         style={{
+          position: 'relative',
+          zIndex: 2,
           display: 'grid',
           gridTemplateColumns: 'repeat(4, 1fr)',
-          backgroundColor: 'var(--bg-elevated)',
+          backgroundColor: 'rgba(20, 20, 23, 0.92)',
+          backdropFilter: 'blur(10px)',
           borderTop: '1px solid var(--border-subtle)',
         }}
       >
