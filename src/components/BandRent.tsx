@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Check, Lock, RotateCcw } from 'lucide-react'
+import { Check, Lock, RotateCcw, AlertTriangle, CheckCircle2 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 
 interface BandRentProps {
@@ -25,13 +25,35 @@ const ADMIN_USER_ID = 'ef147703-7091-4d10-91db-36f7d837e4e6'
 const MEMBERS: Array<{
   key: MemberKey
   name: string
+  shortName: string
   color: string
   defaultDueDay: number
   defaultAmount: number
 }> = [
-  { key: 'mino', name: 'Miňo (gitara)', color: '#FB7185', defaultDueDay: 28, defaultAmount: 0 },
-  { key: 'michal', name: 'Michal (gitara)', color: '#38BDF8', defaultDueDay: 29, defaultAmount: 0 },
-  { key: 'misko', name: 'Miško (bicie)', color: '#F59E0B', defaultDueDay: 30, defaultAmount: 0 },
+  {
+    key: 'mino',
+    name: 'Miňo (gitara)',
+    shortName: 'Miňo',
+    color: '#FB7185',
+    defaultDueDay: 28,
+    defaultAmount: 0,
+  },
+  {
+    key: 'michal',
+    name: 'Michal (gitara)',
+    shortName: 'Michal',
+    color: '#38BDF8',
+    defaultDueDay: 29,
+    defaultAmount: 0,
+  },
+  {
+    key: 'misko',
+    name: 'Miško (bicie)',
+    shortName: 'Miško',
+    color: '#F59E0B',
+    defaultDueDay: 30,
+    defaultAmount: 0,
+  },
 ]
 
 const MONTH_NAMES = [
@@ -59,12 +81,20 @@ function formatDueDate(year: number, month: number, day: number): string {
   return `${String(safeDay).padStart(2, '0')}.${String(month).padStart(2, '0')}.${year}`
 }
 
+function getMonthPeriod(year: number, month: number): { year: number; month: number } {
+  if (month >= 1) return { year, month }
+  return { year: year - 1, month: 12 }
+}
+
 export function BandRent({ currentUserId }: BandRentProps) {
   const isAdmin = currentUserId === ADMIN_USER_ID
-  const currentYear = new Date().getFullYear()
+  const now = new Date()
+  const currentYear = now.getFullYear()
+  const currentMonth = now.getMonth() + 1
 
   const [year, setYear] = useState<number>(currentYear)
   const [rows, setRows] = useState<RentRow[]>([])
+  const [amountDrafts, setAmountDrafts] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
   const [savingKey, setSavingKey] = useState<string | null>(null)
   const [errorText, setErrorText] = useState<string | null>(null)
@@ -74,14 +104,46 @@ export function BandRent({ currentUserId }: BandRentProps) {
     [currentYear]
   )
 
-  const loadYearRows = async (targetYear: number) => {
+  const previousPeriod = useMemo(
+    () => getMonthPeriod(currentYear, currentMonth - 1),
+    [currentYear, currentMonth]
+  )
+
+  const quickCheckPeriods = useMemo(() => {
+    if (year === currentYear) {
+      const list: Array<{ year: number; month: number; label: string }> = [
+        {
+          year: previousPeriod.year,
+          month: previousPeriod.month,
+          label: 'Mesiac späť',
+        },
+        {
+          year: currentYear,
+          month: currentMonth,
+          label: 'Aktuálny mesiac',
+        },
+      ]
+      return list
+    }
+    return [
+      { year, month: 12, label: 'Koniec roka' },
+      { year, month: 11, label: 'Mesiac pred koncom' },
+    ]
+  }, [year, currentYear, currentMonth, previousPeriod])
+
+  const loadRowsForView = async (targetYear: number) => {
     setLoading(true)
     setErrorText(null)
+
+    const yearsToFetch =
+      targetYear === currentYear && previousPeriod.year !== currentYear
+        ? [previousPeriod.year, targetYear]
+        : [targetYear]
 
     const { data, error } = await supabase
       .from('band_rent_payments')
       .select('id, year, month, member_key, member_name, amount, due_day, paid, paid_at')
-      .eq('year', targetYear)
+      .in('year', yearsToFetch)
       .order('month', { ascending: true })
 
     if (error) {
@@ -91,8 +153,9 @@ export function BandRent({ currentUserId }: BandRentProps) {
     }
 
     const existing = (data ?? []) as RentRow[]
+    const hasTargetYear = existing.some((r) => r.year === targetYear)
 
-    if (existing.length === 0 && isAdmin) {
+    if (!hasTargetYear && isAdmin) {
       const seedPayload = []
       for (let month = 1; month <= 12; month += 1) {
         for (const member of MEMBERS) {
@@ -123,7 +186,7 @@ export function BandRent({ currentUserId }: BandRentProps) {
       const { data: seeded } = await supabase
         .from('band_rent_payments')
         .select('id, year, month, member_key, member_name, amount, due_day, paid, paid_at')
-        .eq('year', targetYear)
+        .in('year', yearsToFetch)
         .order('month', { ascending: true })
 
       setRows((seeded ?? []) as RentRow[])
@@ -136,7 +199,7 @@ export function BandRent({ currentUserId }: BandRentProps) {
   }
 
   useEffect(() => {
-    loadYearRows(year)
+    loadRowsForView(year)
 
     const channel = supabase
       .channel(`band-rent-${year}`)
@@ -146,10 +209,9 @@ export function BandRent({ currentUserId }: BandRentProps) {
           event: '*',
           schema: 'public',
           table: 'band_rent_payments',
-          filter: `year=eq.${year}`,
         },
         () => {
-          loadYearRows(year)
+          loadRowsForView(year)
         }
       )
       .subscribe()
@@ -163,7 +225,7 @@ export function BandRent({ currentUserId }: BandRentProps) {
   const rowMap = useMemo(() => {
     const map = new Map<string, RentRow>()
     for (const r of rows) {
-      map.set(`${r.month}-${r.member_key}`, r)
+      map.set(`${r.year}-${r.month}-${r.member_key}`, r)
     }
     return map
   }, [rows])
@@ -177,7 +239,7 @@ export function BandRent({ currentUserId }: BandRentProps) {
     for (let month = 1; month <= 12; month += 1) {
       for (const m of MEMBERS) {
         totalSlots += 1
-        const r = rowMap.get(`${month}-${m.key}`)
+        const r = rowMap.get(`${year}-${month}-${m.key}`)
         const amt = Number(r?.amount ?? m.defaultAmount) || 0
         totalAmount += amt
         if (r?.paid) {
@@ -187,15 +249,16 @@ export function BandRent({ currentUserId }: BandRentProps) {
       }
     }
     return { totalSlots, paidSlots, paidAmount, totalAmount }
-  }, [rowMap])
+  }, [rowMap, year])
 
   const upsertRow = async (
+    targetYear: number,
     month: number,
     memberKey: MemberKey,
     patch: Partial<Pick<RentRow, 'paid' | 'paid_at' | 'due_day' | 'amount'>>
   ) => {
     if (!isAdmin) return
-    const key = `${month}-${memberKey}`
+    const key = `${targetYear}-${month}-${memberKey}`
     setSavingKey(key)
     setErrorText(null)
 
@@ -204,7 +267,7 @@ export function BandRent({ currentUserId }: BandRentProps) {
 
     const nextPaid = patch.paid !== undefined ? patch.paid : (current?.paid ?? false)
     const nextDueDay = clampDueDay(
-      year,
+      targetYear,
       month,
       patch.due_day !== undefined ? patch.due_day : (current?.due_day ?? memberMeta.defaultDueDay)
     )
@@ -212,7 +275,7 @@ export function BandRent({ currentUserId }: BandRentProps) {
       patch.amount !== undefined ? patch.amount : Number(current?.amount ?? memberMeta.defaultAmount)
 
     const payload = {
-      year,
+      year: targetYear,
       month,
       member_key: memberKey,
       member_name: memberMeta.name,
@@ -235,13 +298,27 @@ export function BandRent({ currentUserId }: BandRentProps) {
     } else if (data) {
       const saved = data as RentRow
       setRows((prev) => {
-        const filtered = prev.filter((item) => item.id !== saved.id && !(item.month === month && item.member_key === memberKey))
+        const filtered = prev.filter(
+          (item) =>
+            item.id !== saved.id &&
+            !(item.year === targetYear && item.month === month && item.member_key === memberKey)
+        )
         return [...filtered, saved]
+      })
+      setAmountDrafts((prev) => {
+        const next = { ...prev }
+        delete next[key]
+        return next
       })
     }
 
     setSavingKey(null)
   }
+
+  const orderedMonths = useMemo(
+    () => [12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
+    []
+  )
 
   return (
     <div
@@ -256,7 +333,7 @@ export function BandRent({ currentUserId }: BandRentProps) {
     >
       <div
         style={{
-          backgroundColor: 'rgba(14, 14, 18, 0.55)',
+          backgroundColor: 'rgba(14, 14, 18, 0.58)',
           backdropFilter: 'blur(6px)',
           WebkitBackdropFilter: 'blur(6px)',
           border: '1px solid rgba(255,255,255,0.14)',
@@ -299,6 +376,72 @@ export function BandRent({ currentUserId }: BandRentProps) {
 
         <div
           style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+            gap: '8px',
+          }}
+        >
+          {quickCheckPeriods.map((period) => {
+            const unpaidMembers = MEMBERS.filter(
+              (m) => !rowMap.get(`${period.year}-${period.month}-${m.key}`)?.paid
+            )
+            const allPaid = unpaidMembers.length === 0
+
+            return (
+              <div
+                key={`${period.year}-${period.month}`}
+                style={{
+                  borderRadius: '12px',
+                  padding: '10px 12px',
+                  backgroundColor: allPaid
+                    ? 'rgba(20, 83, 45, 0.36)'
+                    : 'rgba(127, 29, 29, 0.32)',
+                  border: `1px solid ${
+                    allPaid ? 'rgba(74, 222, 128, 0.45)' : 'rgba(248, 113, 113, 0.45)'
+                  }`,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '4px',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                  <span style={{ fontSize: '12px', fontWeight: 800 }}>
+                    {MONTH_NAMES[period.month - 1]} {period.year}
+                  </span>
+                  <span
+                    style={{
+                      fontSize: '10px',
+                      fontWeight: 800,
+                      color: 'rgba(255,255,255,0.72)',
+                      textTransform: 'uppercase',
+                    }}
+                  >
+                    {period.label}
+                  </span>
+                </div>
+
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    color: allPaid ? '#4ADE80' : '#FCA5A5',
+                  }}
+                >
+                  {allPaid ? <CheckCircle2 size={14} /> : <AlertTriangle size={14} />}
+                  {allPaid
+                    ? 'Všetko zaplatené (3/3)'
+                    : `Chýba ${unpaidMembers.length}/3: ${unpaidMembers.map((m) => m.shortName).join(', ')}`}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+
+        <div
+          style={{
             display: 'inline-flex',
             alignItems: 'center',
             gap: '6px',
@@ -333,20 +476,24 @@ export function BandRent({ currentUserId }: BandRentProps) {
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          {MONTH_NAMES.map((monthName, idx) => {
-            const month = idx + 1
+          {orderedMonths.map((month) => {
+            const monthName = MONTH_NAMES[month - 1]
+            const isPrevMonthCard =
+              year === previousPeriod.year && month === previousPeriod.month
             const monthPaidCount = MEMBERS.filter(
-              (m) => rowMap.get(`${month}-${m.key}`)?.paid
+              (m) => rowMap.get(`${year}-${month}-${m.key}`)?.paid
             ).length
 
             return (
               <div
                 key={month}
                 style={{
-                  backgroundColor: 'rgba(14, 14, 18, 0.48)',
+                  backgroundColor: 'rgba(14, 14, 18, 0.5)',
                   backdropFilter: 'blur(4px)',
                   WebkitBackdropFilter: 'blur(4px)',
-                  border: '1px solid rgba(255,255,255,0.13)',
+                  border: isPrevMonthCard
+                    ? '1px solid rgba(244, 63, 94, 0.55)'
+                    : '1px solid rgba(255,255,255,0.13)',
                   borderRadius: '14px',
                   padding: '12px',
                   display: 'flex',
@@ -355,7 +502,23 @@ export function BandRent({ currentUserId }: BandRentProps) {
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontWeight: 800, fontSize: '14px' }}>{monthName}</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <span style={{ fontWeight: 800, fontSize: '14px' }}>{monthName}</span>
+                    {isPrevMonthCard && (
+                      <span
+                        style={{
+                          fontSize: '10px',
+                          fontWeight: 800,
+                          padding: '2px 7px',
+                          borderRadius: '999px',
+                          backgroundColor: 'rgba(244, 63, 94, 0.22)',
+                          color: '#FDA4AF',
+                        }}
+                      >
+                        MESIAC SPÄŤ
+                      </span>
+                    )}
+                  </div>
                   <span
                     style={{
                       fontSize: '11px',
@@ -374,11 +537,12 @@ export function BandRent({ currentUserId }: BandRentProps) {
                 </div>
 
                 {MEMBERS.map((member) => {
-                  const key = `${month}-${member.key}`
+                  const key = `${year}-${month}-${member.key}`
                   const row = rowMap.get(key)
                   const paid = Boolean(row?.paid)
                   const dueDay = row?.due_day ?? member.defaultDueDay
                   const amount = Number(row?.amount ?? member.defaultAmount)
+                  const draftAmount = amountDrafts[key] ?? String(amount)
                   const busy = savingKey === key
 
                   return (
@@ -394,7 +558,9 @@ export function BandRent({ currentUserId }: BandRentProps) {
                         backgroundColor: paid
                           ? 'rgba(20, 83, 45, 0.35)'
                           : 'rgba(255, 255, 255, 0.04)',
-                        border: `1px solid ${paid ? 'rgba(74, 222, 128, 0.35)' : 'rgba(255,255,255,0.08)'}`,
+                        border: `1px solid ${
+                          paid ? 'rgba(74, 222, 128, 0.35)' : 'rgba(255,255,255,0.08)'
+                        }`,
                       }}
                     >
                       <div style={{ minWidth: 0 }}>
@@ -414,7 +580,9 @@ export function BandRent({ currentUserId }: BandRentProps) {
                           value={dueDay}
                           disabled={busy}
                           onChange={(e) =>
-                            upsertRow(month, member.key, { due_day: Number(e.target.value) })
+                            upsertRow(year, month, member.key, {
+                              due_day: Number(e.target.value),
+                            })
                           }
                           title="Deň v mesiaci"
                           style={{
@@ -439,62 +607,17 @@ export function BandRent({ currentUserId }: BandRentProps) {
                           type="number"
                           min={0}
                           step="1"
-                          value={amount}
+                          value={draftAmount}
                           disabled={busy}
                           onChange={(e) =>
-                            upsertRow(month, member.key, { amount: Number(e.target.value) })
+                            setAmountDrafts((prev) => ({ ...prev, [key]: e.target.value }))
                           }
-                          title="Suma (€)"
-                          style={{
-                            width: '68px',
-                            backgroundColor: 'rgba(15,15,20,0.85)',
-                            color: '#FFFFFF',
-                            border: '1px solid rgba(255,255,255,0.18)',
-                            borderRadius: '8px',
-                            padding: '5px 6px',
-                            fontSize: '12px',
-                            textAlign: 'right',
+                          onBlur={() => {
+                            const parsed = Number(draftAmount)
+                            const safeAmount = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0
+                            if (safeAmount !== amount) {
+                              upsertRow(year, month, member.key, { amount: safeAmount })
+                            }
                           }}
-                        />
-                      ) : (
-                        <span style={{ fontSize: '12px', fontWeight: 700, minWidth: '52px', textAlign: 'right' }}>
-                          {amount.toFixed(0)} €
-                        </span>
-                      )}
-
-                      <button
-                        type="button"
-                        disabled={!isAdmin || busy}
-                        onClick={() => upsertRow(month, member.key, { paid: !paid })}
-                        aria-label={paid ? 'Označiť ako nezaplatené' : 'Označiť ako zaplatené'}
-                        style={{
-                          width: '34px',
-                          height: '34px',
-                          borderRadius: '9px',
-                          border: paid
-                            ? '1px solid rgba(74, 222, 128, 0.7)'
-                            : '1px solid rgba(255, 255, 255, 0.22)',
-                          backgroundColor: paid
-                            ? 'rgba(22, 163, 74, 0.85)'
-                            : 'rgba(255, 255, 255, 0.06)',
-                          color: '#FFFFFF',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          cursor: isAdmin ? 'pointer' : 'not-allowed',
-                          opacity: isAdmin ? 1 : 0.65,
-                        }}
-                      >
-                        {paid ? <Check size={17} /> : <RotateCcw size={14} style={{ opacity: 0.45 }} />}
-                      </button>
-                    </div>
-                  )
-                })}
-              </div>
-            )
-          })}
-        </div>
-      )}
-    </div>
-  )
-}
+                          title="Suma (€)"
+                        
