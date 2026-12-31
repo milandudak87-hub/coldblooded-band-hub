@@ -1,101 +1,114 @@
-import { useEffect, useRef, useState, FormEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Send } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import type { Message, Profile } from '../types'
 
 interface BandChatProps {
   currentUserId: string
-  onNewMessage?: () => void
 }
 
-type ProfileRow = Profile & {
-  display_name?: string | null
-}
-
-type MessageRow = Omit<Message, 'content'> & {
+interface ChatMessage {
+  id: string
+  user_id: string
   body: string
+  created_at: string
+  sender_email?: string | null
+  sender_name?: string | null
 }
 
-function formatTime(isoDate: string): string {
-  const date = new Date(isoDate)
-  return date.toLocaleTimeString('sk-SK', {
+// Sem si doplň reálne UUID z Supabase Auth -> Users (alebo nechaj fallback podľa e-mailu)
+const MEMBER_NAMES_BY_ID: Record<string, string> = {
+  // 'uuid-clena-1': 'Milan',
+  // 'uuid-clena-2': 'Michal',
+}
+
+const MEMBER_NAMES_BY_EMAIL: Record<string, string> = {
+  'michal.ducky': 'Michal D.',
+  'maslakmichal3481': 'Mašlak',
+}
+
+const MEMBER_PALETTE = [
+  { nameBg: '#38BDF8', bubbleBg: 'rgba(14, 116, 144, 0.34)', border: 'rgba(56, 189, 248, 0.45)' },
+  { nameBg: '#F59E0B', bubbleBg: 'rgba(146, 64, 14, 0.34)', border: 'rgba(245, 158, 11, 0.45)' },
+  { nameBg: '#A855F7', bubbleBg: 'rgba(88, 28, 135, 0.34)', border: 'rgba(168, 85, 247, 0.45)' },
+  { nameBg: '#22C55E', bubbleBg: 'rgba(20, 83, 45, 0.34)', border: 'rgba(34, 197, 94, 0.45)' },
+  { nameBg: '#EC4899', bubbleBg: 'rgba(131, 24, 67, 0.34)', border: 'rgba(236, 72, 153, 0.45)' },
+]
+
+function hashUserId(userId: string): number {
+  let hash = 0
+  for (let i = 0; i < userId.length; i += 1) {
+    hash = (hash * 31 + userId.charCodeAt(i)) >>> 0
+  }
+  return hash
+}
+
+function getMemberStyle(userId: string, isMe: boolean) {
+  if (isMe) {
+    return {
+      nameColor: '#FB7185',
+      bubbleBg: 'rgba(159, 18, 57, 0.36)',
+      border: 'rgba(244, 63, 94, 0.55)',
+    }
+  }
+  const palette = MEMBER_PALETTE[hashUserId(userId) % MEMBER_PALETTE.length]
+  return {
+    nameColor: palette.nameBg,
+    bubbleBg: palette.bubbleBg,
+    border: palette.border,
+  }
+}
+
+function resolveMemberName(msg: ChatMessage, isMe: boolean): string {
+  if (isMe) return 'Ty'
+  if (MEMBER_NAMES_BY_ID[msg.user_id]) return MEMBER_NAMES_BY_ID[msg.user_id]
+  if (msg.sender_name?.trim()) return msg.sender_name.trim()
+
+  const emailPrefix = (msg.sender_email ?? '').split('@')[0]?.toLowerCase()
+  if (emailPrefix && MEMBER_NAMES_BY_EMAIL[emailPrefix]) {
+    return MEMBER_NAMES_BY_EMAIL[emailPrefix]
+  }
+  return emailPrefix || 'Člen kapely'
+}
+
+function formatTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString('sk-SK', {
     hour: '2-digit',
     minute: '2-digit',
   })
 }
 
-export function BandChat({ currentUserId, onNewMessage }: BandChatProps) {
-  const [messages, setMessages] = useState<MessageRow[]>([])
-  const [profiles, setProfiles] = useState<Record<string, ProfileRow>>({})
+export function BandChat({ currentUserId }: BandChatProps) {
+  const [messages, setMessages] = useState<ChatMessage[]>([])
   const [draft, setDraft] = useState('')
-  const [loading, setLoading] = useState(true)
   const [sending, setSending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const bottomRef = useRef<HTMLDivElement | null>(null)
-
-  const scrollToBottom = () => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }
 
   useEffect(() => {
     let active = true
 
-    const loadInitialData = async () => {
-      setLoading(true)
-      setError(null)
+    const loadMessages = async () => {
+      const { data } = await supabase
+        .from('messages')
+        .select('id, user_id, body, created_at, sender_email, sender_name')
+        .order('created_at', { ascending: true })
+        .limit(120)
 
-      const [{ data: profileRows, error: pErr }, { data: messageRows, error: mErr }] =
-        await Promise.all([
-          supabase.from('profiles').select('id, full_name, display_name, role'),
-          supabase
-            .from('messages')
-            .select('id, user_id, body, created_at')
-            .order('created_at', { ascending: true }),
-        ])
-
-      if (!active) return
-
-      if (pErr || mErr) {
-        const parts = [
-          pErr ? `profiles (${pErr.code ?? 'err'}): ${pErr.message}` : null,
-          mErr ? `messages (${mErr.code ?? 'err'}): ${mErr.message}` : null,
-        ].filter(Boolean)
-        setError(`Nepodarilo sa načítať históriu správ — ${parts.join(' | ')}`)
-      }
-
-      if (profileRows) {
-        const map: Record<string, ProfileRow> = {}
-        for (const p of profileRows as ProfileRow[]) {
-          map[p.id] = p
-        }
-        setProfiles(map)
-      }
-
-      if (messageRows) {
-        setMessages(messageRows as MessageRow[])
-      }
-
-      setLoading(false)
-      setTimeout(scrollToBottom, 100)
+      if (!active || !data) return
+      setMessages(data as ChatMessage[])
     }
 
-    loadInitialData()
+    loadMessages()
 
     const channel = supabase
-      .channel('band-hub-messages')
+      .channel('band-hub-chat-stream')
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'messages' },
-        (payload) => {
-          const newMsg = payload.new as MessageRow
+        (payload: { new: ChatMessage }) => {
           setMessages((prev) => {
-            if (prev.some((m) => m.id === newMsg.id)) return prev
-            return [...prev, newMsg]
+            if (prev.some((m) => m.id === payload.new.id)) return prev
+            return [...prev, payload.new]
           })
-          if (newMsg.user_id !== currentUserId) {
-            onNewMessage?.()
-          }
-          setTimeout(scrollToBottom, 80)
         }
       )
       .subscribe()
@@ -104,131 +117,97 @@ export function BandChat({ currentUserId, onNewMessage }: BandChatProps) {
       active = false
       supabase.removeChannel(channel)
     }
-  }, [currentUserId, onNewMessage])
+  }, [])
 
-  const handleSend = async (e: FormEvent) => {
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [messages.length])
+
+  const handleSend = async (e: React.FormEvent) => {
     e.preventDefault()
-    const content = draft.trim()
-    if (!content || sending) return
+    const text = draft.trim()
+    if (!text || sending) return
 
     setSending(true)
-    setError(null)
+    setDraft('')
 
-    const { error: insertError } = await supabase.from('messages').insert({
+    const { data: authData } = await supabase.auth.getUser()
+    const email = authData.user?.email ?? null
+    const metaName =
+      (authData.user?.user_metadata?.full_name as string | undefined) ||
+      (authData.user?.user_metadata?.name as string | undefined) ||
+      null
+
+    await supabase.from('messages').insert({
       user_id: currentUserId,
-      body: content,
+      body: text,
+      sender_email: email,
+      sender_name: MEMBER_NAMES_BY_ID[currentUserId] ?? metaName,
     })
-
-    if (insertError) {
-      setError(
-        `Správu sa nepodarilo odoslať (${insertError.code ?? 'err'}): ${insertError.message}`
-      )
-    } else {
-      setDraft('')
-    }
 
     setSending(false)
   }
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        height: '100%',
-        overflow: 'hidden',
-      }}
-    >
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       <div
         style={{
           flex: 1,
+          minHeight: 0,
           overflowY: 'auto',
-          padding: '16px',
+          padding: '14px',
           display: 'flex',
           flexDirection: 'column',
-          gap: '12px',
+          gap: '10px',
         }}
       >
-        {loading && (
-          <p style={{ textAlign: 'center', color: 'var(--text-secondary)', fontSize: '15px' }}>
-            Načítavam správy...
-          </p>
-        )}
-
-        {error && (
-          <div
-            style={{
-              backgroundColor: 'rgba(220, 38, 38, 0.12)',
-              border: '1px solid var(--accent-red)',
-              borderRadius: '10px',
-              padding: '10px 12px',
-              fontSize: '14px',
-              color: '#FFFFFF',
-            }}
-          >
-            {error}
-          </div>
-        )}
-
-        {!loading && messages.length === 0 && !error && (
-          <p style={{ textAlign: 'center', color: 'var(--text-secondary)', fontSize: '15px' }}>
-            Zatiaľ žiadne správy. Napíš prvú správu pre kapelu.
-          </p>
-        )}
-
         {messages.map((msg) => {
-          const isMine = msg.user_id === currentUserId
-          const sender = profiles[msg.user_id]
-          const displayLabel = sender?.full_name || sender?.display_name || 'Člen kapely'
-          const senderName = isMine ? 'Ty' : displayLabel
+          const isMe = msg.user_id === currentUserId
+          const style = getMemberStyle(msg.user_id, isMe)
+          const label = resolveMemberName(msg, isMe)
 
           return (
             <div
               key={msg.id}
               style={{
                 display: 'flex',
-                flexDirection: 'column',
-                alignItems: isMine ? 'flex-end' : 'flex-start',
+                justifyContent: isMe ? 'flex-end' : 'flex-start',
               }}
             >
               <div
                 style={{
-                  maxWidth: '85%',
-                  backgroundColor: isMine ? '#261214' : 'var(--bg-card)',
-                  border: `1px solid ${isMine ? 'var(--accent-red)' : 'var(--border-subtle)'}`,
-                  borderRadius: isMine ? '14px 14px 4px 14px' : '14px 14px 14px 4px',
-                  padding: '10px 14px',
+                  maxWidth: '78%',
+                  backgroundColor: style.bubbleBg,
+                  backdropFilter: 'blur(4px)',
+                  WebkitBackdropFilter: 'blur(4px)',
+                  border: `1px solid ${style.border}`,
+                  borderRadius: '14px',
+                  padding: '9px 12px',
+                  boxShadow: '0 6px 18px rgba(0, 0, 0, 0.25)',
                 }}
               >
                 <div
                   style={{
                     display: 'flex',
                     alignItems: 'baseline',
-                    justifyContent: 'space-between',
-                    gap: '12px',
-                    marginBottom: '4px',
+                    gap: '8px',
+                    marginBottom: '3px',
                   }}
                 >
-                  <span
-                    style={{
-                      fontSize: '13px',
-                      fontWeight: 700,
-                      color: isMine ? 'var(--accent-red)' : 'var(--text-secondary)',
-                    }}
-                  >
-                    {senderName}
-                    {!isMine && sender?.role ? ` · ${sender.role}` : ''}
+                  <span style={{ fontSize: '12px', fontWeight: 800, color: style.nameColor }}>
+                    {label}
                   </span>
-                  <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                  <span style={{ fontSize: '11px', color: 'rgba(255,255,255,0.62)' }}>
                     {formatTime(msg.created_at)}
                   </span>
                 </div>
-                <div className="message-text">{msg.body}</div>
+                <div style={{ fontSize: '14px', lineHeight: 1.35, color: '#FFFFFF' }}>
+                  {msg.body}
+                </div>
               </div>
             </div>
           )
         })}
-
         <div ref={bottomRef} />
       </div>
 
@@ -236,11 +215,12 @@ export function BandChat({ currentUserId, onNewMessage }: BandChatProps) {
         onSubmit={handleSend}
         style={{
           display: 'flex',
-          alignItems: 'center',
-          gap: '10px',
-          padding: '12px 16px',
-          backgroundColor: 'var(--bg-elevated)',
-          borderTop: '1px solid var(--border-subtle)',
+          gap: '8px',
+          padding: '10px 14px 12px',
+          backgroundColor: 'rgba(16, 16, 20, 0.78)',
+          backdropFilter: 'blur(8px)',
+          WebkitBackdropFilter: 'blur(8px)',
+          borderTop: '1px solid rgba(255,255,255,0.12)',
         }}
       >
         <input
@@ -250,34 +230,31 @@ export function BandChat({ currentUserId, onNewMessage }: BandChatProps) {
           placeholder="Napíš správu kapele..."
           style={{
             flex: 1,
-            backgroundColor: 'var(--bg-card)',
-            border: '1px solid var(--border-subtle)',
+            backgroundColor: 'rgba(28, 28, 34, 0.85)',
+            border: '1px solid rgba(255,255,255,0.15)',
             borderRadius: '12px',
-            padding: '12px 14px',
-            fontSize: '16px',
-            outline: 'none',
+            padding: '11px 14px',
+            color: '#FFFFFF',
+            fontSize: '15px',
           }}
         />
         <button
           type="submit"
-          disabled={!draft.trim() || sending}
+          disabled={sending || !draft.trim()}
           aria-label="Odoslať správu"
           style={{
-            width: '48px',
-            height: '48px',
+            width: '46px',
             borderRadius: '12px',
-            border: 'none',
-            backgroundColor: 'var(--accent-red)',
+            border: '1px solid rgba(244, 63, 94, 0.5)',
+            backgroundColor: 'rgba(185, 28, 28, 0.85)',
             color: '#FFFFFF',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            cursor: !draft.trim() || sending ? 'not-allowed' : 'pointer',
-            opacity: !draft.trim() || sending ? 0.5 : 1,
-            flexShrink: 0,
+            cursor: 'pointer',
           }}
         >
-          <Send size={20} />
+          <Send size={18} />
         </button>
       </form>
     </div>
