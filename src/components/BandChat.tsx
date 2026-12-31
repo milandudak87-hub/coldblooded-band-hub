@@ -354,34 +354,45 @@ export function BandChat({ currentUserId }: BandChatProps) {
     const msgChannel = supabase
       .channel('band-hub-chat-stream')
       .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'messages' },
-        (payload: { new: ChatMessage }) => {
+        'postgres_changes' as never,
+        { event: 'INSERT', schema: 'public', table: 'messages' } as never,
+        (rawPayload: unknown) => {
+          const payload = rawPayload as { new?: ChatMessage }
+          const nextMsg = payload.new
+          if (!nextMsg?.id) return
           setMessages((prev) => {
-            if (prev.some((m) => m.id === payload.new.id)) return prev
-            return [...prev, payload.new]
+            if (prev.some((m) => m.id === nextMsg.id)) return prev
+            return [...prev, nextMsg]
           })
         }
       )
       .subscribe()
 
+    const applyReadPayload = (rawPayload: unknown) => {
+      const payload = rawPayload as { new?: MessageReadRow; old?: MessageReadRow }
+      const row = payload.new
+      if (!row?.message_id || !row?.user_id) return
+      setReadsByMessage((prev) => {
+        const current = prev[row.message_id] ?? []
+        const filtered = current.filter((r) => r.user_id !== row.user_id)
+        return {
+          ...prev,
+          [row.message_id]: [...filtered, row],
+        }
+      })
+    }
+
     const readsChannel = supabase
       .channel('band-hub-chat-reads')
       .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'message_reads' },
-        (payload: { new?: MessageReadRow; old?: MessageReadRow }) => {
-          const row = payload.new
-          if (!row?.message_id || !row?.user_id) return
-          setReadsByMessage((prev) => {
-            const current = prev[row.message_id] ?? []
-            const filtered = current.filter((r) => r.user_id !== row.user_id)
-            return {
-              ...prev,
-              [row.message_id]: [...filtered, row],
-            }
-          })
-        }
+        'postgres_changes' as never,
+        { event: 'INSERT', schema: 'public', table: 'message_reads' } as never,
+        applyReadPayload
+      )
+      .on(
+        'postgres_changes' as never,
+        { event: 'UPDATE', schema: 'public', table: 'message_reads' } as never,
+        applyReadPayload
       )
       .subscribe()
 
