@@ -57,18 +57,33 @@ function BrandBackground() {
         zIndex: 0,
         pointerEvents: 'none',
         backgroundColor: '#0A0A0C',
-        backgroundImage: `url("${BAND_BG_LOGO_URL}")`,
-        backgroundSize: 'min(92vw, 560px) auto',
-        backgroundPosition: 'center 62%',
-        backgroundRepeat: 'no-repeat',
-        opacity: 0.58,
-        mixBlendMode: 'lighten',
-        WebkitMaskImage:
-          'radial-gradient(ellipse 74% 58% at 50% 62%, #000 45%, transparent 96%)',
-        maskImage:
-          'radial-gradient(ellipse 74% 58% at 50% 62%, #000 45%, transparent 96%)',
       }}
-    />
+    >
+      <div
+        style={{
+          position: 'absolute',
+          inset: 0,
+          backgroundImage: `url("${BAND_BG_LOGO_URL}")`,
+          backgroundSize: 'min(92vw, 560px) auto',
+          backgroundPosition: 'center 62%',
+          backgroundRepeat: 'no-repeat',
+          opacity: 0.22,
+          filter: 'contrast(1.15) brightness(0.75)',
+          WebkitMaskImage:
+            'radial-gradient(ellipse 74% 58% at 50% 62%, #000 35%, transparent 92%)',
+          maskImage:
+            'radial-gradient(ellipse 74% 58% at 50% 62%, #000 35%, transparent 92%)',
+        }}
+      />
+      <div
+        style={{
+          position: 'absolute',
+          inset: 0,
+          background:
+            'linear-gradient(180deg, rgba(10,10,12,0.86) 0%, rgba(10,10,12,0.68) 50%, rgba(10,10,12,0.94) 100%)',
+        }}
+      />
+    </div>
   )
 }
 
@@ -179,6 +194,7 @@ export function App() {
           alignItems: 'center',
           justifyContent: 'center',
           color: 'var(--text-secondary)',
+          backgroundColor: '#0A0A0C',
         }}
       >
         <BrandBackground />
@@ -197,6 +213,7 @@ export function App() {
           alignItems: 'center',
           justifyContent: 'center',
           padding: '16px',
+          backgroundColor: '#0A0A0C',
         }}
       >
         <BrandBackground />
@@ -207,7 +224,7 @@ export function App() {
             zIndex: 1,
             width: '100%',
             maxWidth: '380px',
-            backgroundColor: 'rgba(24, 24, 27, 0.88)',
+            backgroundColor: 'rgba(20, 20, 23, 0.94)',
             backdropFilter: 'blur(8px)',
             WebkitBackdropFilter: 'blur(8px)',
             border: '1px solid var(--border-subtle)',
@@ -289,6 +306,7 @@ export function App() {
         display: 'flex',
         flexDirection: 'column',
         color: '#FFFFFF',
+        backgroundColor: '#0A0A0C',
       }}
     >
       <BrandBackground />
@@ -301,7 +319,7 @@ export function App() {
           alignItems: 'center',
           justifyContent: 'space-between',
           padding: '12px 16px',
-          backgroundColor: 'rgba(20, 20, 23, 0.9)',
+          backgroundColor: 'rgba(20, 20, 23, 0.94)',
           backdropFilter: 'blur(10px)',
           WebkitBackdropFilter: 'blur(10px)',
           borderBottom: '1px solid var(--border-subtle)',
@@ -390,7 +408,7 @@ export function App() {
           zIndex: 2,
           display: 'grid',
           gridTemplateColumns: 'repeat(4, 1fr)',
-          backgroundColor: 'rgba(20, 20, 23, 0.92)',
+          backgroundColor: 'rgba(20, 20, 23, 0.95)',
           backdropFilter: 'blur(10px)',
           WebkitBackdropFilter: 'blur(10px)',
           borderTop: '1px solid var(--border-subtle)',
