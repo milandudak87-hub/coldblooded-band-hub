@@ -43,9 +43,7 @@ const MEMBER_PROFILES_BY_EMAIL: Record<string, MemberProfile> = {
   },
 }
 
-const MEMBER_NAMES_BY_ID: Record<string, string> = {
-  // Voliteľne doplň UUID z Supabase Auth -> Users pre staršie správy bez sender_email
-}
+const MEMBER_NAMES_BY_ID: Record<string, string> = {}
 
 const MEMBER_PALETTE: MemberProfile[] = [
   {
@@ -135,20 +133,43 @@ export function BandChat({ currentUserId }: BandChatProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
+  const [errorText, setErrorText] = useState<string | null>(null)
   const bottomRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     let active = true
 
     const loadMessages = async () => {
-      const { data } = await supabase
+      setErrorText(null)
+
+      const primary = await supabase
         .from('messages')
         .select('id, user_id, body, created_at, sender_email, sender_name')
         .order('created_at', { ascending: true })
         .limit(120)
 
-      if (!active || !data) return
-      setMessages(data as ChatMessage[])
+      if (!active) return
+
+      if (!primary.error && primary.data) {
+        setMessages(primary.data as ChatMessage[])
+        return
+      }
+
+      // Fallback, pokud tabulka ještě nemá sloupce sender_email / sender_name
+      const fallback = await supabase
+        .from('messages')
+        .select('*')
+        .order('created_at', { ascending: true })
+        .limit(120)
+
+      if (!active) return
+
+      if (fallback.error) {
+        setErrorText(fallback.error.message)
+        return
+      }
+
+      setMessages((fallback.data ?? []) as ChatMessage[])
     }
 
     loadMessages()
@@ -184,6 +205,7 @@ export function BandChat({ currentUserId }: BandChatProps) {
 
     setSending(true)
     setDraft('')
+    setErrorText(null)
 
     const { data: authData } = await supabase.auth.getUser()
     const email = authData.user?.email ?? null
@@ -195,12 +217,19 @@ export function BandChat({ currentUserId }: BandChatProps) {
       (authData.user?.user_metadata?.name as string | undefined) ||
       null
 
-    await supabase.from('messages').insert({
+    const insertRes = await supabase.from('messages').insert({
       user_id: currentUserId,
       body: text,
       sender_email: email,
       sender_name: mappedName,
     })
+
+    if (insertRes.error) {
+      await supabase.from('messages').insert({
+        user_id: currentUserId,
+        body: text,
+      })
+    }
 
     setSending(false)
   }
@@ -218,6 +247,20 @@ export function BandChat({ currentUserId }: BandChatProps) {
           gap: '10px',
         }}
       >
+        {errorText && (
+          <div
+            style={{
+              backgroundColor: 'rgba(127, 29, 29, 0.75)',
+              border: '1px solid rgba(248, 113, 113, 0.6)',
+              borderRadius: '12px',
+              padding: '10px 12px',
+              fontSize: '13px',
+            }}
+          >
+            Chyba načítání chatu: {errorText}
+          </div>
+        )}
+
         {messages.map((msg) => {
           const isMe = msg.user_id === currentUserId
           const style = getMemberStyle(msg, isMe)
