@@ -1,72 +1,50 @@
-import { Component, type ReactNode, useCallback, useEffect, useState } from 'react'
-import type { Session } from '@supabase/supabase-js'
-import { MessageSquare, Globe, LogOut } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { MessageSquare, Wallet, Users, LogOut } from 'lucide-react'
 import { supabase } from './lib/supabase'
-import { Login } from './components/Login'
 import { BandChat } from './components/BandChat'
-import { BandPublicSection } from './components/BandPublicSection'
-import type { AppTab } from './types'
+import { BandFinances } from './components/BandFinances'
 
-class ErrorBoundary extends Component<
-  { children: ReactNode },
-  { error: Error | null }
-> {
-  state: { error: Error | null } = { error: null }
+type ActiveTab = 'chat' | 'finances' | 'band'
 
-  static getDerivedStateFromError(error: Error) {
-    return { error }
-  }
-
-  render() {
-    if (this.state.error) {
-      return (
-        <pre style={{ color: '#ff6b6b', padding: 16, whiteSpace: 'pre-wrap' }}>
-          {this.state.error.message}
-          {'\n'}
-          {this.state.error.stack}
-        </pre>
-      )
-    }
-    return this.props.children
-  }
-}
-
-function AppContent() {
-  const [session, setSession] = useState<Session | null>(null)
+export function App() {
+  const [userId, setUserId] = useState<string | null>(null)
   const [authLoading, setAuthLoading] = useState(true)
-  const [activeTab, setActiveTab] = useState<AppTab>('chat')
-  const [unreadCount, setUnreadCount] = useState(0)
+  const [activeTab, setActiveTab] = useState<ActiveTab>('chat')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [authError, setAuthError] = useState<string | null>(null)
+  const [signingIn, setSigningIn] = useState(false)
 
   useEffect(() => {
-    supabase.auth
-      .getSession()
-      .then(({ data }) => {
-        setSession(data.session)
-        setAuthLoading(false)
-      })
-      .catch(() => {
-        setAuthLoading(false)
-      })
+    let active = true
 
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession)
+    supabase.auth.getSession().then(({ data }) => {
+      if (!active) return
+      setUserId(data.session?.user?.id ?? null)
       setAuthLoading(false)
     })
 
-    return () => subscription.unsubscribe()
+    const { data: subscription } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return
+      setUserId(session?.user?.id ?? null)
+      setAuthLoading(false)
+    })
+
+    return () => {
+      active = false
+      subscription.subscription.unsubscribe()
+    }
   }, [])
 
-  const handleNewMessage = useCallback(() => {
-    if (activeTab !== 'chat') {
-      setUnreadCount((prev) => prev + 1)
-    }
-  }, [activeTab])
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (signingIn) return
+    setSigningIn(true)
+    setAuthError(null)
 
-  const openChat = () => {
-    setActiveTab('chat')
-    setUnreadCount(0)
+    const { error } = await supabase.auth.signInWithPassword({ email, password })
+    if (error) setAuthError(error.message)
+    setSigningIn(false)
   }
 
   const handleLogout = async () => {
@@ -77,22 +55,103 @@ function AppContent() {
     return (
       <div
         style={{
-          minHeight: '100dvh',
+          height: '100dvh',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
+          backgroundColor: 'var(--bg-main)',
           color: 'var(--text-secondary)',
-          fontSize: '16px',
         }}
       >
-        Načítavam COLDBLOODED BAND HUB...
+        Načítavam...
       </div>
     )
   }
 
-  if (!session) {
-    return <Login />
+  if (!userId) {
+    return (
+      <div
+        style={{
+          minHeight: '100dvh',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '16px',
+          backgroundColor: 'var(--bg-main)',
+        }}
+      >
+        <form
+          onSubmit={handleLogin}
+          style={{
+            width: '100%',
+            maxWidth: '380px',
+            backgroundColor: 'var(--bg-card)',
+            border: '1px solid var(--border-subtle)',
+            borderRadius: '14px',
+            padding: '20px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '12px',
+          }}
+        >
+          <div style={{ fontWeight: 800, fontSize: '18px' }}>COLDBLOODED</div>
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="E-mail"
+            required
+            style={{
+              backgroundColor: 'var(--bg-elevated)',
+              border: '1px solid var(--border-subtle)',
+              borderRadius: '10px',
+              padding: '11px 12px',
+              fontSize: '15px',
+            }}
+          />
+          <input
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Heslo"
+            required
+            style={{
+              backgroundColor: 'var(--bg-elevated)',
+              border: '1px solid var(--border-subtle)',
+              borderRadius: '10px',
+              padding: '11px 12px',
+              fontSize: '15px',
+            }}
+          />
+          {authError && (
+            <div style={{ color: 'var(--accent-red)', fontSize: '13px' }}>{authError}</div>
+          )}
+          <button
+            type="submit"
+            disabled={signingIn}
+            style={{
+              padding: '12px',
+              borderRadius: '10px',
+              border: 'none',
+              backgroundColor: 'var(--accent-red)',
+              color: '#FFFFFF',
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            {signingIn ? 'Prihlasujem...' : 'Prihlásiť sa'}
+          </button>
+        </form>
+      </div>
+    )
   }
+
+  const headerSubtitle =
+    activeTab === 'chat'
+      ? 'SKUPINOVÝ CHAT'
+      : activeTab === 'finances'
+        ? 'FINANCIE'
+        : 'KAPELA'
 
   return (
     <div
@@ -100,9 +159,8 @@ function AppContent() {
         height: '100dvh',
         display: 'flex',
         flexDirection: 'column',
-        backgroundColor: 'var(--bg-primary)',
-        maxWidth: '900px',
-        margin: '0 auto',
+        backgroundColor: 'var(--bg-main)',
+        color: '#FFFFFF',
       }}
     >
       <header
@@ -116,11 +174,11 @@ function AppContent() {
         }}
       >
         <div>
-          <div style={{ fontSize: '17px', fontWeight: 800, letterSpacing: '0.08em' }}>
+          <div style={{ fontWeight: 800, fontSize: '16px', letterSpacing: '0.04em' }}>
             COLDBLOODED
           </div>
-          <div style={{ fontSize: '12px', color: 'var(--accent-red)', fontWeight: 700 }}>
-            {activeTab === 'chat' ? 'SKUPINOVÝ CHAT' : 'VEREJNÁ SEKCIA'}
+          <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--accent-red)' }}>
+            {headerSubtitle}
           </div>
         </div>
 
@@ -128,104 +186,102 @@ function AppContent() {
           type="button"
           onClick={handleLogout}
           style={{
-            display: 'inline-flex',
+            display: 'flex',
             alignItems: 'center',
             gap: '6px',
             backgroundColor: 'var(--bg-card)',
             border: '1px solid var(--border-subtle)',
-            borderRadius: '10px',
-            padding: '8px 12px',
-            fontSize: '14px',
+            borderRadius: '8px',
+            padding: '7px 11px',
+            color: '#FFFFFF',
+            fontSize: '13px',
             cursor: 'pointer',
           }}
         >
-          <LogOut size={16} />
+          <LogOut size={15} />
           Odhlásiť
         </button>
       </header>
 
-      <main style={{ flex: 1, overflow: 'hidden' }}>
-        {activeTab === 'chat' ? (
-          <BandChat currentUserId={session.user.id} onNewMessage={handleNewMessage} />
-        ) : (
-          <BandPublicSection />
+      <main style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+        {activeTab === 'chat' && <BandChat currentUserId={userId} />}
+        {activeTab === 'finances' && <BandFinances currentUserId={userId} />}
+        {activeTab === 'band' && (
+          <div style={{ padding: '16px', color: 'var(--text-secondary)' }}>
+            Sekcia Kapela je aktívna.
+          </div>
         )}
       </main>
 
       <nav
         style={{
           display: 'grid',
-          gridTemplateColumns: '1fr 1fr',
+          gridTemplateColumns: '1fr 1fr 1fr',
           backgroundColor: 'var(--bg-elevated)',
           borderTop: '1px solid var(--border-subtle)',
         }}
       >
         <button
           type="button"
-          onClick={openChat}
+          onClick={() => setActiveTab('chat')}
           style={{
-            position: 'relative',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '8px',
-            padding: '14px 12px',
+            padding: '11px 8px',
             border: 'none',
             background: 'transparent',
             color: activeTab === 'chat' ? 'var(--accent-red)' : 'var(--text-secondary)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px',
             fontWeight: 700,
-            fontSize: '15px',
             cursor: 'pointer',
           }}
         >
-          <MessageSquare size={20} />
+          <MessageSquare size={17} />
           Chat
-          {unreadCount > 0 && (
-            <span
-              style={{
-                backgroundColor: 'var(--accent-red)',
-                color: '#FFFFFF',
-                borderRadius: '999px',
-                padding: '2px 7px',
-                fontSize: '12px',
-                fontWeight: 800,
-              }}
-            >
-              {unreadCount}
-            </span>
-          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('finances')}
+          style={{
+            padding: '11px 8px',
+            border: 'none',
+            background: 'transparent',
+            color: activeTab === 'finances' ? 'var(--accent-red)' : 'var(--text-secondary)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px',
+            fontWeight: 700,
+            cursor: 'pointer',
+          }}
+        >
+          <Wallet size={17} />
+          Financie
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('band')}
           style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '8px',
-            padding: '14px 12px',
+            padding: '11px 8px',
             border: 'none',
             background: 'transparent',
             color: activeTab === 'band' ? 'var(--accent-red)' : 'var(--text-secondary)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px',
             fontWeight: 700,
-            fontSize: '15px',
             cursor: 'pointer',
           }}
         >
-          <Globe size={20} />
+          <Users size={17} />
           Kapela
         </button>
       </nav>
     </div>
-  )
-}
-
-export function App() {
-  return (
-    <ErrorBoundary>
-      <AppContent />
-    </ErrorBoundary>
   )
 }
 
