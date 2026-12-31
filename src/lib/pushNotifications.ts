@@ -13,7 +13,11 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
 }
 
 export async function subscribeBandPush(userId: string): Promise<boolean> {
-  if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+  if (
+    !('serviceWorker' in navigator) ||
+    !('PushManager' in window) ||
+    !('Notification' in window)
+  ) {
     throw new Error('Tento prehliadač nepodporuje Web Push.')
   }
 
@@ -22,7 +26,11 @@ export async function subscribeBandPush(userId: string): Promise<boolean> {
     throw new Error('Chýba VITE_VAPID_PUBLIC_KEY.')
   }
 
-  const permission = await Notification.requestPermission()
+  const permission =
+    Notification.permission === 'granted'
+      ? 'granted'
+      : await Notification.requestPermission()
+
   if (permission !== 'granted') {
     return false
   }
@@ -52,7 +60,7 @@ export async function subscribeBandPush(userId: string): Promise<boolean> {
       p256dh,
       auth,
     },
-    { onConflict: 'endpoint' }
+    { onConflict: 'endpoint' },
   )
 
   if (error) throw error
