@@ -22,7 +22,7 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
 }
 
-const CARD_BG = 'rgba(20, 20, 23, 0.62)'
+const CARD_BG = 'rgba(18, 18, 22, 0.68)'
 const CARD_BORDER = '1px solid rgba(255, 255, 255, 0.14)'
 
 function formatEur(value: number): string {
@@ -151,33 +151,37 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
         height: '100%',
         overflowY: 'auto',
         padding: '16px',
-        gap: '14px',
+        gap: '12px',
       }}
     >
       <div
         style={{
-          backgroundColor: CARD_BG,
-          border: CARD_BORDER,
+          background:
+            'linear-gradient(135deg, rgba(127, 29, 29, 0.28) 0%, rgba(18, 18, 22, 0.78) 60%)',
+          border: '1px solid rgba(239, 68, 68, 0.34)',
           borderRadius: '16px',
           padding: '18px',
           display: 'flex',
           flexDirection: 'column',
           gap: '6px',
+          boxShadow: '0 10px 28px rgba(0, 0, 0, 0.35)',
         }}
       >
         <div
           style={{
-            fontSize: '12px',
-            fontWeight: 700,
-            letterSpacing: '0.08em',
-            color: 'var(--accent-red)',
+            fontSize: '11px',
+            fontWeight: 800,
+            letterSpacing: '0.12em',
+            color: 'var(--accent-red, #EF4444)',
             textTransform: 'uppercase',
           }}
         >
           Vitajte v Band Hub
         </div>
-        <div style={{ fontSize: '24px', fontWeight: 800 }}>COLDBLOODED</div>
-        <div style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
+        <div style={{ fontSize: '25px', fontWeight: 900, letterSpacing: '0.03em' }}>
+          COLDBLOODED
+        </div>
+        <div style={{ fontSize: '13.5px', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
           Rýchly prehľad kasy, najbližšieho termínu a komunikácie kapely.
         </div>
 
@@ -191,7 +195,7 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
               padding: '10px 14px',
               borderRadius: '12px',
               border: '1px solid rgba(239, 68, 68, 0.5)',
-              backgroundColor: 'rgba(127, 29, 29, 0.35)',
+              backgroundColor: 'rgba(127, 29, 29, 0.42)',
               color: '#FFFFFF',
               fontWeight: 700,
               fontSize: '13px',
@@ -223,14 +227,36 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
             display: 'flex',
             flexDirection: 'column',
             gap: '6px',
+            boxShadow: '0 6px 18px rgba(0, 0, 0, 0.25)',
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Wallet size={18} color="#22C55E" />
+            <span
+              style={{
+                width: '30px',
+                height: '30px',
+                borderRadius: '9px',
+                backgroundColor: 'rgba(34, 197, 94, 0.14)',
+                border: '1px solid rgba(34, 197, 94, 0.3)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Wallet size={16} color="#22C55E" />
+            </span>
             <ArrowRight size={15} color="var(--text-secondary)" />
           </div>
-          <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Kapelná kasa</div>
-          <div style={{ fontSize: '18px', fontWeight: 800 }}>
+          <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+            Kapelná kasa
+          </div>
+          <div
+            style={{
+              fontSize: '19px',
+              fontWeight: 800,
+              color: balance !== null && balance < 0 ? '#F87171' : '#FFFFFF',
+            }}
+          >
             {balance === null ? '...' : formatEur(balance)}
           </div>
         </button>
@@ -241,7 +267,8 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
           style={{
             textAlign: 'left',
             backgroundColor: CARD_BG,
-            border: CARD_BORDER,
+            border:
+              unreadMessages > 0 ? '1px solid rgba(239, 68, 68, 0.5)' : CARD_BORDER,
             borderRadius: '14px',
             padding: '14px',
             color: '#FFFFFF',
@@ -249,14 +276,28 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
             display: 'flex',
             flexDirection: 'column',
             gap: '6px',
+            boxShadow: '0 6px 18px rgba(0, 0, 0, 0.25)',
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <MessageSquare size={18} color="var(--accent-red)" />
+            <span
+              style={{
+                width: '30px',
+                height: '30px',
+                borderRadius: '9px',
+                backgroundColor: 'rgba(239, 68, 68, 0.15)',
+                border: '1px solid rgba(239, 68, 68, 0.32)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <MessageSquare size={16} color="#EF4444" />
+            </span>
             {unreadMessages > 0 ? (
               <span
                 style={{
-                  backgroundColor: 'var(--accent-red)',
+                  backgroundColor: '#EF4444',
                   color: '#FFFFFF',
                   fontSize: '11px',
                   fontWeight: 800,
@@ -270,7 +311,9 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
               <ArrowRight size={15} color="var(--text-secondary)" />
             )}
           </div>
-          <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Chat kapely</div>
+          <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+            Chat kapely
+          </div>
           <div style={{ fontSize: '16px', fontWeight: 800 }}>
             {unreadMessages > 0 ? `${unreadMessages} nové` : 'Otvoriť chat'}
           </div>
@@ -285,24 +328,40 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
           backgroundColor: CARD_BG,
           border: CARD_BORDER,
           borderRadius: '14px',
-          padding: '14px 16px',
+          padding: '13px 15px',
           color: '#FFFFFF',
           cursor: 'pointer',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
+          gap: '12px',
+          boxShadow: '0 6px 18px rgba(0, 0, 0, 0.25)',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <Home size={18} color="var(--accent-red)" />
-          <div>
-            <div style={{ fontWeight: 700, fontSize: '14px' }}>Nájom (rok / mesiace)</div>
-            <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+          <span
+            style={{
+              width: '34px',
+              height: '34px',
+              borderRadius: '10px',
+              backgroundColor: 'rgba(239, 68, 68, 0.14)',
+              border: '1px solid rgba(239, 68, 68, 0.3)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            <Home size={17} color="#EF4444" />
+          </span>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 700, fontSize: '14.5px' }}>Nájom (rok / mesiace)</div>
+            <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '1px' }}>
               100 € / mesiac · 33,33 € podiel
             </div>
           </div>
         </div>
-        <ArrowRight size={16} color="var(--text-secondary)" />
+        <ArrowRight size={16} color="var(--text-secondary)" style={{ flexShrink: 0 }} />
       </button>
 
       <button
@@ -313,17 +372,31 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
           backgroundColor: CARD_BG,
           border: CARD_BORDER,
           borderRadius: '14px',
-          padding: '16px',
+          padding: '15px 16px',
           color: '#FFFFFF',
           cursor: 'pointer',
           display: 'flex',
           flexDirection: 'column',
-          gap: '8px',
+          gap: '7px',
+          boxShadow: '0 6px 18px rgba(0, 0, 0, 0.25)',
         }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Calendar size={18} color="var(--accent-red)" />
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <span
+              style={{
+                width: '30px',
+                height: '30px',
+                borderRadius: '9px',
+                backgroundColor: 'rgba(239, 68, 68, 0.14)',
+                border: '1px solid rgba(239, 68, 68, 0.3)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Calendar size={16} color="#EF4444" />
+            </span>
             <span style={{ fontWeight: 700, fontSize: '14px' }}>Koncerty a kalendár</span>
           </div>
           <ArrowRight size={16} color="var(--text-secondary)" />
@@ -331,13 +404,22 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
 
         {nextEvent ? (
           <>
-            <div style={{ fontSize: '17px', fontWeight: 800 }}>
+            <div style={{ fontSize: '17px', fontWeight: 800, marginTop: '2px' }}>
               {KIND_LABELS[nextEvent.kind]}: {nextEvent.title}
             </div>
-            <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
-              {formatEventDate(nextEvent.starts_at)}
+            <div
+              style={{
+                fontSize: '13px',
+                color: 'var(--text-secondary)',
+                display: 'flex',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: '10px',
+              }}
+            >
+              <span>{formatEventDate(nextEvent.starts_at)}</span>
               {nextEvent.location ? (
-                <span style={{ marginLeft: '10px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                   <MapPin size={13} />
                   {nextEvent.location}
                 </span>
