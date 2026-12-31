@@ -17,6 +17,11 @@ interface NextEvent {
   location: string | null
 }
 
+interface TxRow {
+  amount: number | string | null
+  type?: string | null
+}
+
 function formatEur(value: number): string {
   return value.toLocaleString('sk-SK', {
     minimumFractionDigits: 2,
@@ -48,6 +53,45 @@ const GLASS_CARD_STYLE = {
   boxShadow: '0 8px 24px rgba(0, 0, 0, 0.25)',
 } as const
 
+async function loadBalanceFromSupabase(): Promise<number | null> {
+  const candidates = ['band_transactions', 'transactions', 'band_finances']
+
+  for (const table of candidates) {
+    const res = await supabase.from(table).select('amount, type')
+    if (!res.error && res.data) {
+      const rows = res.data as TxRow[]
+      return rows.reduce((sum, row) => {
+        const amt = Number(row.amount) || 0
+        if (row.type === 'expense' || row.type === 'out') return sum - amt
+        if (row.type === 'income' || row.type === 'in') return sum + amt
+        return sum + amt
+      }, 0)
+    }
+  }
+
+  return null
+}
+
+async function loadNextEventFromSupabase(): Promise<NextEvent | null> {
+  const nowIso = new Date().toISOString()
+  const candidates = ['band_events', 'events']
+
+  for (const table of candidates) {
+    const res = await supabase
+      .from(table)
+      .select('id, kind, title, starts_at, location')
+      .gte('starts_at', nowIso)
+      .order('starts_at', { ascending: true })
+      .limit(1)
+
+    if (!res.error && res.data) {
+      return res.data.length > 0 ? (res.data[0] as NextEvent) : null
+    }
+  }
+
+  return null
+}
+
 export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
   const [balance, setBalance] = useState<number | null>(null)
   const [nextEvent, setNextEvent] = useState<NextEvent | null>(null)
@@ -59,34 +103,15 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
     const loadSummary = async () => {
       setLoading(true)
 
-      const [txRes, evRes] = await Promise.all([
-        supabase.from('transactions').select('amount, type'),
-        supabase
-          .from('events')
-          .select('id, kind, title, starts_at, location')
-          .gte('starts_at', new Date().toISOString())
-          .order('starts_at', { ascending: true })
-          .limit(1),
+      const [nextBalance, upcoming] = await Promise.all([
+        loadBalanceFromSupabase(),
+        loadNextEventFromSupabase(),
       ])
 
       if (!active) return
 
-      if (!txRes.error && txRes.data) {
-        const total = txRes.data.reduce((sum, row) => {
-          const amt = Number(row.amount) || 0
-          return row.type === 'income' ? sum + amt : sum - amt
-        }, 0)
-        setBalance(total)
-      } else {
-        setBalance(null)
-      }
-
-      if (!evRes.error && evRes.data && evRes.data.length > 0) {
-        setNextEvent(evRes.data[0] as NextEvent)
-      } else {
-        setNextEvent(null)
-      }
-
+      setBalance(nextBalance)
+      setNextEvent(upcoming)
       setLoading(false)
     }
 
@@ -96,7 +121,21 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
       .channel('band-hub-home-summary')
       .on(
         'postgres_changes',
+        { event: '*', schema: 'public', table: 'band_transactions' },
+        () => {
+          loadSummary()
+        }
+      )
+      .on(
+        'postgres_changes',
         { event: '*', schema: 'public', table: 'transactions' },
+        () => {
+          loadSummary()
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'band_events' },
         () => {
           loadSummary()
         }
