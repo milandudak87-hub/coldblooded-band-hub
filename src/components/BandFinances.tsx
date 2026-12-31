@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { ArrowDownLeft, ArrowUpRight, Wallet } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import type { Profile } from '../types'
@@ -21,6 +21,10 @@ interface BandTransaction {
 type ProfileRow = Profile & {
   display_name?: string | null
 }
+
+const CARD_BG = 'var(--bg-card, rgba(20, 20, 23, 0.92))'
+const ELEVATED_BG = 'var(--bg-elevated, rgba(24, 24, 28, 0.96))'
+const BORDER_STYLE = '1px solid var(--border-subtle, rgba(255, 255, 255, 0.14))'
 
 function formatEur(value: number): string {
   return value.toLocaleString('sk-SK', {
@@ -92,7 +96,7 @@ export function BandFinances({ currentUserId }: BandFinancesProps) {
       setLoading(false)
     }
 
-    loadData()
+    void loadData()
 
     const channel = supabase
       .channel('band-hub-finances')
@@ -111,7 +115,7 @@ export function BandFinances({ currentUserId }: BandFinancesProps) {
 
     return () => {
       active = false
-      supabase.removeChannel(channel)
+      void supabase.removeChannel(channel)
     }
   }, [])
 
@@ -182,8 +186,8 @@ export function BandFinances({ currentUserId }: BandFinancesProps) {
     >
       <div
         style={{
-          backgroundColor: 'var(--bg-card)',
-          border: '1px solid var(--border-subtle)',
+          backgroundColor: CARD_BG,
+          border: BORDER_STYLE,
           borderRadius: '14px',
           padding: '16px',
           display: 'flex',
@@ -218,10 +222,10 @@ export function BandFinances({ currentUserId }: BandFinancesProps) {
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
           <div
             style={{
-              backgroundColor: 'var(--bg-elevated)',
+              backgroundColor: ELEVATED_BG,
               borderRadius: '10px',
               padding: '10px 12px',
-              border: '1px solid var(--border-subtle)',
+              border: BORDER_STYLE,
             }}
           >
             <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Príjmy</div>
@@ -231,10 +235,10 @@ export function BandFinances({ currentUserId }: BandFinancesProps) {
           </div>
           <div
             style={{
-              backgroundColor: 'var(--bg-elevated)',
+              backgroundColor: ELEVATED_BG,
               borderRadius: '10px',
               padding: '10px 12px',
-              border: '1px solid var(--border-subtle)',
+              border: BORDER_STYLE,
             }}
           >
             <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Výdavky</div>
@@ -248,8 +252,8 @@ export function BandFinances({ currentUserId }: BandFinancesProps) {
       <form
         onSubmit={handleSubmit}
         style={{
-          backgroundColor: 'var(--bg-card)',
-          border: '1px solid var(--border-subtle)',
+          backgroundColor: CARD_BG,
+          border: BORDER_STYLE,
           borderRadius: '14px',
           padding: '14px',
           display: 'flex',
@@ -264,9 +268,9 @@ export function BandFinances({ currentUserId }: BandFinancesProps) {
             style={{
               padding: '10px',
               borderRadius: '10px',
-              border: `1px solid ${type === 'income' ? '#22C55E' : 'var(--border-subtle)'}`,
+              border: `1px solid ${type === 'income' ? '#22C55E' : 'rgba(255, 255, 255, 0.14)'}`,
               backgroundColor:
-                type === 'income' ? 'rgba(34, 197, 94, 0.14)' : 'var(--bg-elevated)',
+                type === 'income' ? 'rgba(34, 197, 94, 0.16)' : ELEVATED_BG,
               color: '#FFFFFF',
               fontWeight: 700,
               cursor: 'pointer',
@@ -286,9 +290,9 @@ export function BandFinances({ currentUserId }: BandFinancesProps) {
             style={{
               padding: '10px',
               borderRadius: '10px',
-              border: `1px solid ${type === 'expense' ? 'var(--accent-red)' : 'var(--border-subtle)'}`,
+              border: `1px solid ${type === 'expense' ? 'var(--accent-red)' : 'rgba(255, 255, 255, 0.14)'}`,
               backgroundColor:
-                type === 'expense' ? 'rgba(220, 38, 38, 0.16)' : 'var(--bg-elevated)',
+                type === 'expense' ? 'rgba(220, 38, 38, 0.18)' : ELEVATED_BG,
               color: '#FFFFFF',
               fontWeight: 700,
               cursor: 'pointer',
@@ -310,11 +314,12 @@ export function BandFinances({ currentUserId }: BandFinancesProps) {
           onChange={(e) => setAmountInput(e.target.value)}
           placeholder="Suma v € (napr. 150 alebo 45.50)"
           style={{
-            backgroundColor: 'var(--bg-elevated)',
-            border: '1px solid var(--border-subtle)',
+            backgroundColor: ELEVATED_BG,
+            border: BORDER_STYLE,
             borderRadius: '10px',
             padding: '11px 12px',
             fontSize: '15px',
+            color: '#FFFFFF',
             outline: 'none',
           }}
         />
@@ -325,11 +330,12 @@ export function BandFinances({ currentUserId }: BandFinancesProps) {
           onChange={(e) => setNoteInput(e.target.value)}
           placeholder="Poznámka (napr. záloha na koncert, struny, skúšobňa)"
           style={{
-            backgroundColor: 'var(--bg-elevated)',
-            border: '1px solid var(--border-subtle)',
+            backgroundColor: ELEVATED_BG,
+            border: BORDER_STYLE,
             borderRadius: '10px',
             padding: '11px 12px',
             fontSize: '15px',
+            color: '#FFFFFF',
             outline: 'none',
           }}
         />
@@ -360,7 +366,7 @@ export function BandFinances({ currentUserId }: BandFinancesProps) {
       {error && (
         <div
           style={{
-            backgroundColor: 'rgba(220, 38, 38, 0.12)',
+            backgroundColor: 'rgba(220, 38, 38, 0.16)',
             border: '1px solid var(--accent-red)',
             borderRadius: '10px',
             padding: '10px 12px',
@@ -400,8 +406,8 @@ export function BandFinances({ currentUserId }: BandFinancesProps) {
             <div
               key={tx.id}
               style={{
-                backgroundColor: 'var(--bg-card)',
-                border: '1px solid var(--border-subtle)',
+                backgroundColor: CARD_BG,
+                border: BORDER_STYLE,
                 borderRadius: '12px',
                 padding: '12px 14px',
                 display: 'flex',
