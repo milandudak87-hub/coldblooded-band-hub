@@ -1,19 +1,48 @@
-import { useEffect, useState } from 'react'
-import { MessageSquare, Wallet, Users, LogOut } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Home, MessageSquare, Wallet, Calendar, LogOut } from 'lucide-react'
 import { supabase } from './lib/supabase'
+import { BandHome, type AppTab } from './components/BandHome'
 import { BandChat } from './components/BandChat'
 import { BandFinances } from './components/BandFinances'
+import { BandEvents } from './components/BandEvents'
 
-type ActiveTab = 'chat' | 'finances' | 'band'
+interface IncomingToast {
+  id: string
+  body: string
+}
+
+function playMessageBeep() {
+  try {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
+    if (!AudioCtx) return
+    const ctx = new AudioCtx()
+    const osc = ctx.createOscillator()
+    const gain = ctx.createGain()
+    osc.type = 'sine'
+    osc.frequency.value = 740
+    gain.gain.value = 0.06
+    osc.connect(gain)
+    gain.connect(ctx.destination)
+    osc.start()
+    osc.stop(ctx.currentTime + 0.12)
+  } catch {
+    // ignoruj ak prehliadač blokuje audio
+  }
+}
 
 export function App() {
   const [userId, setUserId] = useState<string | null>(null)
   const [authLoading, setAuthLoading] = useState(true)
-  const [activeTab, setActiveTab] = useState<ActiveTab>('chat')
+  const [activeTab, setActiveTab] = useState<AppTab>('home')
+  const [unreadMessages, setUnreadMessages] = useState(0)
+  const [toast, setToast] = useState<IncomingToast | null>(null)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [authError, setAuthError] = useState<string | null>(null)
   const [signingIn, setSigningIn] = useState(false)
+
+  const activeTabRef = useRef<AppTab>('home')
+  activeTabRef.current = activeTab
 
   useEffect(() => {
     let active = true
@@ -35,6 +64,49 @@ export function App() {
       subscription.subscription.unsubscribe()
     }
   }, [])
+
+  useEffect(() => {
+    if (!userId) return
+
+    const channel = supabase
+      .channel('band-hub-messenger-alerts')
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'messages' },
+        (payload: { new: { id?: string; user_id?: string; body?: string } }) => {
+          const msg = payload.new
+          if (!msg || msg.user_id === userId) return
+
+          if (activeTabRef.current !== 'chat' || document.hidden) {
+            setUnreadMessages((n) => n + 1)
+            setToast({
+              id: msg.id ?? String(Date.now()),
+              body: msg.body?.trim() || 'Nová správa v chate kapely',
+            })
+            playMessageBeep()
+          }
+        }
+      )
+      .subscribe()
+
+    return () => {
+      supabase.removeChannel(channel)
+    }
+  }, [userId])
+
+  useEffect(() => {
+    if (!toast) return
+    const timer = window.setTimeout(() => setToast(null), 4500)
+    return () => window.clearTimeout(timer)
+  }, [toast])
+
+  const openTab = (tab: AppTab) => {
+    setActiveTab(tab)
+    if (tab === 'chat') {
+      setUnreadMessages(0)
+      setToast(null)
+    }
+  }
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -147,15 +219,18 @@ export function App() {
   }
 
   const headerSubtitle =
-    activeTab === 'chat'
-      ? 'SKUPINOVÝ CHAT'
-      : activeTab === 'finances'
-        ? 'FINANCIE'
-        : 'KAPELA'
+    activeTab === 'home'
+      ? 'ÚVOD'
+      : activeTab === 'chat'
+        ? 'SKUPINOVÝ CHAT'
+        : activeTab === 'finances'
+          ? 'FINANCIE'
+          : 'KONCERTY & KALENDÁR'
 
   return (
     <div
       style={{
+        position: 'relative',
         height: '100dvh',
         display: 'flex',
         flexDirection: 'column',
@@ -203,56 +278,134 @@ export function App() {
         </button>
       </header>
 
+      {toast && (
+        <button
+          type="button"
+          onClick={() => openTab('chat')}
+          style={{
+            position: 'fixed',
+            top: '68px',
+            left: '12px',
+            right: '12px',
+            zIndex: 50,
+            backgroundColor: '#18181B',
+            border: '1px solid var(--accent-red)',
+            borderRadius: '14px',
+            padding: '12px 14px',
+            color: '#FFFFFF',
+            textAlign: 'left',
+            boxShadow: '0 10px 28px rgba(0,0,0,0.45)',
+            cursor: 'pointer',
+          }}
+        >
+          <div style={{ fontSize: '11px', fontWeight: 800, color: 'var(--accent-red)' }}>
+            NOVÁ SPRÁVA · CHAT
+          </div>
+          <div
+            style={{
+              fontSize: '14px',
+              marginTop: '2px',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
+            {toast.body}
+          </div>
+        </button>
+      )}
+
       <main style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+        {activeTab === 'home' && (
+          <BandHome onNavigate={openTab} unreadMessages={unreadMessages} />
+        )}
         {activeTab === 'chat' && <BandChat currentUserId={userId} />}
         {activeTab === 'finances' && <BandFinances currentUserId={userId} />}
-        {activeTab === 'band' && (
-          <div style={{ padding: '16px', color: 'var(--text-secondary)' }}>
-            Sekcia Kapela je aktívna.
-          </div>
-        )}
+        {activeTab === 'events' && <BandEvents currentUserId={userId} />}
       </main>
 
       <nav
         style={{
           display: 'grid',
-          gridTemplateColumns: '1fr 1fr 1fr',
+          gridTemplateColumns: 'repeat(4, 1fr)',
           backgroundColor: 'var(--bg-elevated)',
           borderTop: '1px solid var(--border-subtle)',
         }}
       >
         <button
           type="button"
-          onClick={() => setActiveTab('chat')}
+          onClick={() => openTab('home')}
           style={{
-            padding: '11px 8px',
+            padding: '10px 4px',
+            border: 'none',
+            background: 'transparent',
+            color: activeTab === 'home' ? 'var(--accent-red)' : 'var(--text-secondary)',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: '3px',
+            fontSize: '11px',
+            fontWeight: 700,
+            cursor: 'pointer',
+          }}
+        >
+          <Home size={17} />
+          Úvod
+        </button>
+
+        <button
+          type="button"
+          onClick={() => openTab('chat')}
+          style={{
+            position: 'relative',
+            padding: '10px 4px',
             border: 'none',
             background: 'transparent',
             color: activeTab === 'chat' ? 'var(--accent-red)' : 'var(--text-secondary)',
             display: 'flex',
+            flexDirection: 'column',
             alignItems: 'center',
-            justifyContent: 'center',
-            gap: '6px',
+            gap: '3px',
+            fontSize: '11px',
             fontWeight: 700,
             cursor: 'pointer',
           }}
         >
           <MessageSquare size={17} />
           Chat
+          {unreadMessages > 0 && (
+            <span
+              style={{
+                position: 'absolute',
+                top: '5px',
+                right: '18%',
+                backgroundColor: 'var(--accent-red)',
+                color: '#FFFFFF',
+                borderRadius: '999px',
+                padding: '0 5px',
+                fontSize: '10px',
+                fontWeight: 800,
+                lineHeight: '16px',
+              }}
+            >
+              {unreadMessages}
+            </span>
+          )}
         </button>
 
         <button
           type="button"
-          onClick={() => setActiveTab('finances')}
+          onClick={() => openTab('finances')}
           style={{
-            padding: '11px 8px',
+            padding: '10px 4px',
             border: 'none',
             background: 'transparent',
             color: activeTab === 'finances' ? 'var(--accent-red)' : 'var(--text-secondary)',
             display: 'flex',
+            flexDirection: 'column',
             alignItems: 'center',
-            justifyContent: 'center',
-            gap: '6px',
+            gap: '3px',
+            fontSize: '11px',
             fontWeight: 700,
             cursor: 'pointer',
           }}
@@ -263,22 +416,23 @@ export function App() {
 
         <button
           type="button"
-          onClick={() => setActiveTab('band')}
+          onClick={() => openTab('events')}
           style={{
-            padding: '11px 8px',
+            padding: '10px 4px',
             border: 'none',
             background: 'transparent',
-            color: activeTab === 'band' ? 'var(--accent-red)' : 'var(--text-secondary)',
+            color: activeTab === 'events' ? 'var(--accent-red)' : 'var(--text-secondary)',
             display: 'flex',
+            flexDirection: 'column',
             alignItems: 'center',
-            justifyContent: 'center',
-            gap: '6px',
+            gap: '3px',
+            fontSize: '11px',
             fontWeight: 700,
             cursor: 'pointer',
           }}
         >
-          <Users size={17} />
-          Kapela
+          <Calendar size={17} />
+          Koncerty
         </button>
       </nav>
     </div>
