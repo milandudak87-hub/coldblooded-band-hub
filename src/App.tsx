@@ -65,14 +65,14 @@ function BrandBackground() {
           inset: 0,
           backgroundImage: `url("${BAND_BG_LOGO_URL}")`,
           backgroundSize: 'min(92vw, 560px) auto',
-          backgroundPosition: 'center 62%',
+          backgroundPosition: 'center 72%',
           backgroundRepeat: 'no-repeat',
-          opacity: 0.22,
-          filter: 'contrast(1.15) brightness(0.75)',
+          opacity: 0.42,
+          filter: 'contrast(1.25) saturate(1.2)',
           WebkitMaskImage:
-            'radial-gradient(ellipse 74% 58% at 50% 62%, #000 35%, transparent 92%)',
+            'radial-gradient(ellipse 78% 54% at 50% 72%, #000 45%, transparent 96%)',
           maskImage:
-            'radial-gradient(ellipse 74% 58% at 50% 62%, #000 35%, transparent 92%)',
+            'radial-gradient(ellipse 78% 54% at 50% 72%, #000 45%, transparent 96%)',
         }}
       />
       <div
@@ -80,7 +80,7 @@ function BrandBackground() {
           position: 'absolute',
           inset: 0,
           background:
-            'linear-gradient(180deg, rgba(10,10,12,0.86) 0%, rgba(10,10,12,0.68) 50%, rgba(10,10,12,0.94) 100%)',
+            'linear-gradient(180deg, rgba(10,10,12,0.72) 0%, rgba(10,10,12,0.35) 55%, rgba(10,10,12,0.82) 100%)',
         }}
       />
     </div>
