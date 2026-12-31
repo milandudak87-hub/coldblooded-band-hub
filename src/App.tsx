@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Component, type ReactNode, useCallback, useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { MessageSquare, Globe, LogOut } from 'lucide-react'
 import { supabase } from './lib/supabase'
@@ -7,17 +7,46 @@ import { BandChat } from './components/BandChat'
 import { BandPublicSection } from './components/BandPublicSection'
 import type { AppTab } from './types'
 
-export function App() {
+class ErrorBoundary extends Component<
+  { children: ReactNode },
+  { error: Error | null }
+> {
+  state: { error: Error | null } = { error: null }
+
+  static getDerivedStateFromError(error: Error) {
+    return { error }
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <pre style={{ color: '#ff6b6b', padding: 16, whiteSpace: 'pre-wrap' }}>
+          {this.state.error.message}
+          {'\n'}
+          {this.state.error.stack}
+        </pre>
+      )
+    }
+    return this.props.children
+  }
+}
+
+function AppContent() {
   const [session, setSession] = useState<Session | null>(null)
   const [authLoading, setAuthLoading] = useState(true)
   const [activeTab, setActiveTab] = useState<AppTab>('chat')
   const [unreadCount, setUnreadCount] = useState(0)
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session)
-      setAuthLoading(false)
-    })
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        setSession(data.session)
+        setAuthLoading(false)
+      })
+      .catch(() => {
+        setAuthLoading(false)
+      })
 
     const {
       data: { subscription },
@@ -189,6 +218,14 @@ export function App() {
         </button>
       </nav>
     </div>
+  )
+}
+
+export function App() {
+  return (
+    <ErrorBoundary>
+      <AppContent />
+    </ErrorBoundary>
   )
 }
 
