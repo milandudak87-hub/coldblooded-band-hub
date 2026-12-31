@@ -7,7 +7,7 @@ import { BandFinances } from './components/BandFinances'
 import { BandEvents } from './components/BandEvents'
 import { BandRent } from './components/BandRent'
 
-type AppTab = HomeTab | 'rent'
+export type AppTab = HomeTab | 'rent'
 
 const BAND_BG_LOGO_URL =
   'https://www.coldblooded.sk/user/documents/upload/IMG_20260517_202059.png'
@@ -15,6 +15,15 @@ const BAND_BG_LOGO_URL =
 interface IncomingToast {
   id: string
   body: string
+}
+
+interface RealtimeMessagePayload {
+  new: {
+    id?: string
+    user_id?: string
+    body?: string | null
+    attachment_name?: string | null
+  }
 }
 
 function playMessageBeep() {
@@ -106,15 +115,19 @@ export function App() {
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'messages' },
-        (payload: { new: { id?: string; user_id?: string; body?: string } }) => {
+        (payload: RealtimeMessagePayload) => {
           const msg = payload.new
           if (!msg || msg.user_id === userId) return
 
           if (activeTabRef.current !== 'chat' || document.hidden) {
+            const label =
+              msg.body?.trim() ||
+              (msg.attachment_name ? `Príloha: ${msg.attachment_name}` : 'Nová správa v chate kapely')
+
             setUnreadMessages((n) => n + 1)
             setToast({
               id: msg.id ?? String(Date.now()),
-              body: msg.body?.trim() || 'Nová správa v chate kapely',
+              body: label,
             })
             playMessageBeep()
           }
@@ -123,7 +136,7 @@ export function App() {
       .subscribe()
 
     return () => {
-      supabase.removeChannel(channel)
+      void supabase.removeChannel(channel)
     }
   }, [userId])
 
@@ -305,7 +318,7 @@ export function App() {
 
         <button
           type="button"
-          onClick={handleLogout}
+          onClick={() => void handleLogout()}
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -363,10 +376,7 @@ export function App() {
 
       <main style={{ position: 'relative', zIndex: 1, flex: 1, minHeight: 0, overflow: 'hidden' }}>
         {activeTab === 'home' && (
-          <BandHome
-            onNavigate={(tab) => openTab(tab)}
-            unreadMessages={unreadMessages}
-          />
+          <BandHome onNavigate={openTab} unreadMessages={unreadMessages} />
         )}
         {activeTab === 'chat' && <BandChat currentUserId={userId} />}
         {activeTab === 'finances' && <BandFinances currentUserId={userId} />}
