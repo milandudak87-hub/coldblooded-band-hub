@@ -1,9 +1,11 @@
 {
-  "name": "COLDBLOODED BAND HUB",
+  "name": "COLDBLOODED Hub",
   "short_name": "COLDBLOODED",
+  "description": "Kapelový portál pre chat, financie, koncerty a nájom.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#0A0A0C",
-  "theme_color": "#DC2626",
-  "orientation": "portrait"
+  "theme_color": "#141417"
 }
