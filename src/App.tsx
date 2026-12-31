@@ -1,3 +1,6 @@
+const BAND_BG_LOGO_URL =
+  'https://www.coldblooded.sk/user/documents/upload/IMG_20260517_202059.png'
+
 const backgroundLayer = (
   <div
     aria-hidden="true"
