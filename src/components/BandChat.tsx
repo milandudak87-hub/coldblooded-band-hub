@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { Send, Paperclip, X, FileText, Download, Music, Eye } from 'lucide-react'
+import { Send, Paperclip, X, FileText, Download, Music, Eye, Bell, BellRing } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { subscribeBandPush } from '../lib/pushNotifications'
 import {
   uploadChatAttachment,
   getAttachmentSignedUrl,
@@ -288,6 +289,11 @@ export function BandChat({ currentUserId }: BandChatProps) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [sending, setSending] = useState(false)
   const [errorText, setErrorText] = useState<string | null>(null)
+  const [pushEnabled, setPushEnabled] = useState<boolean>(
+    typeof Notification !== 'undefined' && Notification.permission === 'granted'
+  )
+  const [pushBusy, setPushBusy] = useState(false)
+  const [pushInfo, setPushInfo] = useState<string | null>(null)
   const bottomRef = useRef<HTMLDivElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const markedReadIdsRef = useRef<Set<string>>(new Set())
@@ -439,6 +445,26 @@ export function BandChat({ currentUserId }: BandChatProps) {
     void supabase.from('message_reads').upsert(rows, { onConflict: 'message_id,user_id' })
   }, [messages, currentUserId])
 
+  const handleEnablePush = async () => {
+    if (!currentUserId || pushBusy) return
+    setPushBusy(true)
+    setErrorText(null)
+    setPushInfo(null)
+    try {
+      const ok = await subscribeBandPush(currentUserId)
+      setPushEnabled(ok)
+      if (ok) {
+        setPushInfo('Upozornenia sú zapnuté pre toto zariadenie.')
+      } else {
+        setErrorText('Upozornenia neboli povolené. Skontroluj nastavenia prehliadača/mobilu.')
+      }
+    } catch (err) {
+      setErrorText(err instanceof Error ? err.message : 'Nepodarilo sa zapnúť upozornenia.')
+    } finally {
+      setPushBusy(false)
+    }
+  }
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0] ?? null
     if (!file) return
@@ -517,6 +543,48 @@ export function BandChat({ currentUserId }: BandChatProps) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '8px',
+          padding: '8px 14px',
+          borderBottom: '1px solid rgba(255,255,255,0.12)',
+          backgroundColor: 'rgba(16, 16, 20, 0.65)',
+        }}
+      >
+        <span style={{ fontSize: '12px', color: 'rgba(255,255,255,0.75)' }}>
+          {pushInfo ?? (pushEnabled ? 'Push upozornenia aktívne' : 'Upozornenia pri zavretej apke')}
+        </span>
+        <button
+          type="button"
+          disabled={pushBusy}
+          onClick={() => void handleEnablePush()}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            padding: '6px 10px',
+            borderRadius: '9px',
+            border: pushEnabled
+              ? '1px solid rgba(52, 211, 153, 0.55)'
+              : '1px solid rgba(244, 63, 94, 0.6)',
+            backgroundColor: pushEnabled
+              ? 'rgba(16, 185, 129, 0.2)'
+              : 'rgba(225, 29, 72, 0.28)',
+            color: '#FFFFFF',
+            fontSize: '12px',
+            fontWeight: 700,
+            cursor: pushBusy ? 'wait' : 'pointer',
+            flexShrink: 0,
+          }}
+        >
+          {pushEnabled ? <BellRing size={14} /> : <Bell size={14} />}
+          {pushBusy ? 'Zapínam…' : pushEnabled ? 'Upozornenia zapnuté' : 'Zapnúť upozornenia'}
+        </button>
+      </div>
+
       <div
         style={{
           flex: 1,
@@ -672,22 +740,17 @@ export function BandChat({ currentUserId }: BandChatProps) {
             <button
               type="button"
               onClick={clearSelectedFile}
-              aria-label="Zrušiť prílohu"
+              aria-label="Odstrániť prílohu"
               style={{
-                background: 'rgba(255,255,255,0.1)',
+                background: 'none',
                 border: 'none',
-                borderRadius: '999px',
-                color: '#FFFFFF',
-                width: '22px',
-                height: '22px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
+                color: '#E4E4E7',
                 cursor: 'pointer',
-                flexShrink: 0,
+                display: 'inline-flex',
+                alignItems: 'center',
               }}
             >
-              <X size={13} />
+              <X size={14} />
             </button>
           </div>
         )}
@@ -696,55 +759,56 @@ export function BandChat({ currentUserId }: BandChatProps) {
           onSubmit={(e) => void handleSend(e)}
           style={{
             display: 'flex',
+            alignItems: 'center',
             gap: '8px',
-            padding: '10px 14px 12px',
+            padding: '10px 14px',
           }}
         >
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/*,audio/*,application/pdf,.zip,.doc,.docx,.txt"
             onChange={handleFileChange}
             style={{ display: 'none' }}
           />
-
           <button
             type="button"
-            disabled={sending}
             onClick={() => fileInputRef.current?.click()}
-            aria-label="Priložiť súbor"
+            disabled={sending}
+            aria-label="Pridať prílohu"
             style={{
-              width: '44px',
-              borderRadius: '12px',
-              border: '1px solid rgba(255,255,255,0.15)',
-              backgroundColor: selectedFile
-                ? 'rgba(159, 18, 57, 0.45)'
-                : 'rgba(28, 28, 34, 0.85)',
+              width: '38px',
+              height: '38px',
+              borderRadius: '10px',
+              border: '1px solid rgba(255,255,255,0.18)',
+              backgroundColor: 'rgba(255,255,255,0.08)',
               color: '#FFFFFF',
-              display: 'flex',
+              display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
-              cursor: 'pointer',
+              cursor: sending ? 'not-allowed' : 'pointer',
               flexShrink: 0,
             }}
           >
-            <Paperclip size={18} />
+            <Paperclip size={17} />
           </button>
 
           <input
             type="text"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            placeholder={selectedFile ? 'Pridaj popis k súboru...' : 'Napíš správu kapele...'}
+            placeholder="Napíš správu kapele…"
+            disabled={sending}
             style={{
               flex: 1,
               minWidth: 0,
-              backgroundColor: 'rgba(28, 28, 34, 0.85)',
-              border: '1px solid rgba(255,255,255,0.15)',
-              borderRadius: '12px',
-              padding: '11px 14px',
+              height: '38px',
+              borderRadius: '10px',
+              border: '1px solid rgba(255,255,255,0.18)',
+              backgroundColor: 'rgba(0,0,0,0.35)',
               color: '#FFFFFF',
-              fontSize: '15px',
+              padding: '0 12px',
+              fontSize: '14px',
+              outline: 'none',
             }}
           />
 
@@ -753,20 +817,20 @@ export function BandChat({ currentUserId }: BandChatProps) {
             disabled={!canSend}
             aria-label="Odoslať správu"
             style={{
-              width: '46px',
-              borderRadius: '12px',
-              border: '1px solid rgba(244, 63, 94, 0.5)',
-              backgroundColor: 'rgba(185, 28, 28, 0.85)',
+              width: '38px',
+              height: '38px',
+              borderRadius: '10px',
+              border: 'none',
+              backgroundColor: canSend ? '#E11D48' : 'rgba(255,255,255,0.14)',
               color: '#FFFFFF',
-              display: 'flex',
+              display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
               cursor: canSend ? 'pointer' : 'not-allowed',
-              opacity: canSend ? 1 : 0.6,
               flexShrink: 0,
             }}
           >
-            <Send size={18} />
+            <Send size={17} />
           </button>
         </form>
       </div>
