@@ -234,9 +234,9 @@ export function App() {
           />
         )}
         {activeTab === 'chat' && <BandChat currentUserId={currentUserId} />}
-        {activeTab === 'finances' && <BandFinances />}
-        {activeTab === 'events' && <BandEvents />}
-        {activeTab === 'rent' && <BandRent />}
+        {activeTab === 'finances' && <BandFinances currentUserId={currentUserId} />}
+        {activeTab === 'events' && <BandEvents currentUserId={currentUserId} />}
+        {activeTab === 'rent' && <BandRent currentUserId={currentUserId} />}
       </main>
 
       <nav
