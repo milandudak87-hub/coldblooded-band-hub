@@ -4,7 +4,7 @@ import { Home, MessageSquare, Wallet, Calendar, LogOut } from 'lucide-react'
 import { supabase } from './lib/supabase'
 import { BandHome, type AppTab } from './components/BandHome'
 import { BandChat } from './components/BandChat'
-import { BandEvents } from './components/BandEvents'
+import { ConcertsPage } from './components/ConcertsPage'
 import { BandFinances } from './components/BandFinances'
 import { BandRent } from './components/BandRent'
 
@@ -287,7 +287,7 @@ export function App() {
         )}
         {activeTab === 'chat' && <BandChat currentUserId={currentUserId} />}
         {activeTab === 'finances' && <BandFinances currentUserId={currentUserId} />}
-        {activeTab === 'events' && <BandEvents currentUserId={currentUserId} />}
+        {activeTab === 'events' && <ConcertsPage />}
         {activeTab === 'rent' && <BandRent currentUserId={currentUserId} />}
       </main>
 
