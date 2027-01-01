@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Check, Trash2, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { geocodeEventLocation } from '../lib/geocodeEventLocation'
 import { ConcertsMap, type ConcertMapPin } from './ConcertsMap'
@@ -14,6 +15,11 @@ interface BandEventRow {
   note: string | null
   lat: number | null
   lng: number | null
+  created_by?: string | null
+}
+
+interface ConcertsPageProps {
+  currentUserId?: string
 }
 
 const EVENT_TYPE_LABELS: Record<EventType, string> = {
@@ -30,12 +36,14 @@ function toLocalDateInput(date: Date): string {
   return `${y}-${m}-${d}`
 }
 
-export function ConcertsPage() {
+export function ConcertsPage({ currentUserId }: ConcertsPageProps) {
   const [events, setEvents] = useState<BandEventRow[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [errorText, setErrorText] = useState<string | null>(null)
   const [showPlayed, setShowPlayed] = useState(false)
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
 
   const [type, setType] = useState<EventType>('concert')
   const [title, setTitle] = useState('')
@@ -48,7 +56,7 @@ export function ConcertsPage() {
     setErrorText(null)
     const { data, error } = await supabase
       .from('events')
-      .select('id, type, title, event_date, location, note, lat, lng')
+      .select('id, type, title, event_date, location, note, lat, lng, created_by')
       .order('event_date', { ascending: true })
 
     if (error) {
@@ -101,6 +109,12 @@ export function ConcertsPage() {
     return { mapPins: pins, upcomingEvents: upcoming, playedConcerts: played }
   }, [events])
 
+  const resolveUserId = async (): Promise<string | null> => {
+    if (currentUserId) return currentUserId
+    const { data } = await supabase.auth.getUser()
+    return data.user?.id ?? null
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     const cleanTitle = title.trim()
@@ -110,14 +124,24 @@ export function ConcertsPage() {
     setErrorText(null)
 
     try {
-      const isoDate = new Date(`${dateInput}T${timeInput || '19:00'}:00`).toISOString()
+      const parsedLocal = new Date(`${dateInput}T${timeInput || '19:00'}:00`)
+      if (Number.isNaN(parsedLocal.getTime())) {
+        throw new Error('Neplatný dátum alebo čas.')
+      }
+      const isoDate = parsedLocal.toISOString()
       const cleanLocation = location.trim() || null
-      const coords =
-        type === 'concert' && cleanLocation
-          ? await geocodeEventLocation(cleanLocation)
-          : null
 
-      const { error } = await supabase.from('events').insert({
+      let coords: { lat: number; lng: number } | null = null
+      if (type === 'concert' && cleanLocation) {
+        try {
+          coords = await geocodeEventLocation(cleanLocation)
+        } catch {
+          coords = null
+        }
+      }
+
+      const userId = await resolveUserId()
+      const payload: Record<string, unknown> = {
         type,
         title: cleanTitle,
         event_date: isoDate,
@@ -125,9 +149,16 @@ export function ConcertsPage() {
         note: note.trim() || null,
         lat: coords?.lat ?? null,
         lng: coords?.lng ?? null,
-      })
+      }
+      if (userId) {
+        payload.created_by = userId
+      }
 
-      if (error) throw error
+      const { error } = await supabase.from('events').insert(payload)
+
+      if (error) {
+        throw new Error(`${error.code ? `[${error.code}] ` : ''}${error.message}`)
+      }
 
       setTitle('')
       setLocation('')
@@ -140,8 +171,154 @@ export function ConcertsPage() {
     }
   }
 
+  const handleDelete = async (id: string) => {
+    if (deletingId) return
+    setDeletingId(id)
+    setErrorText(null)
+
+    try {
+      const { error } = await supabase.from('events').delete().eq('id', id)
+      if (error) {
+        throw new Error(`${error.code ? `[${error.code}] ` : ''}${error.message}`)
+      }
+      setEvents((prev) => prev.filter((ev) => ev.id !== id))
+      setConfirmDeleteId(null)
+    } catch (err) {
+      setErrorText(err instanceof Error ? err.message : 'Nepodarilo sa vymazať udalosť.')
+    } finally {
+      setDeletingId(null)
+    }
+  }
+
+  const renderEventCard = (ev: BandEventRow, isPlayed: boolean) => {
+    const isConfirming = confirmDeleteId === ev.id
+
+    return (
+      <div
+        key={ev.id}
+        style={{
+          padding: '12px',
+          borderRadius: isPlayed ? '10px' : '12px',
+          border: isPlayed
+            ? '1px solid rgba(225, 29, 72, 0.45)'
+            : '1px solid rgba(255,255,255,0.14)',
+          backgroundColor: isPlayed
+            ? 'rgba(159, 18, 57, 0.2)'
+            : 'rgba(20, 20, 26, 0.85)',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'flex-start',
+          gap: '10px',
+        }}
+      >
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+            <strong style={{ fontSize: isPlayed ? '13px' : '15px' }}>{ev.title}</strong>
+            {!isPlayed && (
+              <span style={{ fontSize: '12px', color: '#4ADE80', whiteSpace: 'nowrap' }}>
+                {EVENT_TYPE_LABELS[ev.type]}
+              </span>
+            )}
+          </div>
+          <div style={{ fontSize: '12px', color: 'rgba(255,255,255,0.72)', marginTop: '4px' }}>
+            {isPlayed
+              ? new Date(ev.event_date).toLocaleDateString('sk-SK')
+              : new Date(ev.event_date).toLocaleString('sk-SK', {
+                  day: '2-digit',
+                  month: '2-digit',
+                  year: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+            {ev.location ? ` · ${ev.location}` : ''}
+          </div>
+          {ev.note && (
+            <div style={{ fontSize: '12px', color: 'rgba(255,255,255,0.6)', marginTop: '4px' }}>
+              {ev.note}
+            </div>
+          )}
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+          {isConfirming ? (
+            <>
+              <button
+                type="button"
+                disabled={deletingId === ev.id}
+                onClick={() => void handleDelete(ev.id)}
+                title="Potvrdiť vymazanie"
+                style={{
+                  width: '32px',
+                  height: '32px',
+                  borderRadius: '8px',
+                  border: '1px solid #EF4444',
+                  backgroundColor: 'rgba(220, 38, 38, 0.28)',
+                  color: '#FCA5A5',
+                  display: 'grid',
+                  placeItems: 'center',
+                  cursor: 'pointer',
+                }}
+              >
+                <Check size={14} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteId(null)}
+                title="Zrušiť"
+                style={{
+                  width: '32px',
+                  height: '32px',
+                  borderRadius: '8px',
+                  border: '1px solid rgba(255,255,255,0.18)',
+                  backgroundColor: 'rgba(255,255,255,0.06)',
+                  color: '#FFFFFF',
+                  display: 'grid',
+                  placeItems: 'center',
+                  cursor: 'pointer',
+                }}
+              >
+                <X size={14} />
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmDeleteId(ev.id)}
+              title="Vymazať udalosť"
+              style={{
+                width: '32px',
+                height: '32px',
+                borderRadius: '8px',
+                border: '1px solid rgba(239, 68, 68, 0.35)',
+                backgroundColor: 'rgba(239, 68, 68, 0.12)',
+                color: '#FCA5A5',
+                display: 'grid',
+                placeItems: 'center',
+                cursor: 'pointer',
+              }}
+            >
+              <Trash2 size={14} />
+            </button>
+          )}
+        </div>
+      </div>
+    )
+  }
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', padding: '14px' }}>
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '16px',
+        padding: '14px',
+        width: '100%',
+        maxWidth: '100%',
+        minWidth: 0,
+        overflowX: 'hidden',
+        boxSizing: 'border-box',
+      }}
+    >
       <ConcertsMap pins={mapPins} />
 
       <form
@@ -154,6 +331,7 @@ export function ConcertsPage() {
           borderRadius: '14px',
           border: '1px solid rgba(255,255,255,0.14)',
           backgroundColor: 'rgba(18, 18, 22, 0.85)',
+          minWidth: 0,
         }}
       >
         <div style={{ fontWeight: 700, fontSize: '15px' }}>+ Pridať koncert alebo udalosť</div>
@@ -198,10 +376,11 @@ export function ConcertsPage() {
             backgroundColor: 'rgba(0,0,0,0.35)',
             color: '#FFFFFF',
             padding: '0 12px',
+            minWidth: 0,
           }}
         />
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 130px', gap: '8px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 130px', gap: '8px', minWidth: 0 }}>
           <input
             type="date"
             value={dateInput}
@@ -214,6 +393,7 @@ export function ConcertsPage() {
               backgroundColor: 'rgba(0,0,0,0.35)',
               color: '#FFFFFF',
               padding: '0 12px',
+              minWidth: 0,
             }}
           />
           <input
@@ -227,6 +407,7 @@ export function ConcertsPage() {
               backgroundColor: 'rgba(0,0,0,0.35)',
               color: '#FFFFFF',
               padding: '0 12px',
+              minWidth: 0,
             }}
           />
         </div>
@@ -243,6 +424,7 @@ export function ConcertsPage() {
             backgroundColor: 'rgba(0,0,0,0.35)',
             color: '#FFFFFF',
             padding: '0 12px',
+            minWidth: 0,
           }}
         />
 
@@ -258,6 +440,7 @@ export function ConcertsPage() {
             backgroundColor: 'rgba(0,0,0,0.35)',
             color: '#FFFFFF',
             padding: '0 12px',
+            minWidth: 0,
           }}
         />
 
@@ -278,11 +461,13 @@ export function ConcertsPage() {
         </button>
 
         {errorText && (
-          <div style={{ fontSize: '13px', color: '#FCA5A5' }}>{errorText}</div>
+          <div style={{ fontSize: '13px', color: '#FCA5A5', wordBreak: 'break-word' }}>
+            {errorText}
+          </div>
         )}
       </form>
 
-      <section style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+      <section style={{ display: 'flex', flexDirection: 'column', gap: '8px', minWidth: 0 }}>
         <h2 style={{ fontSize: '16px', fontWeight: 700, margin: 0 }}>Kalendár kapely</h2>
 
         {loading ? (
@@ -292,39 +477,7 @@ export function ConcertsPage() {
             Zatiaľ žiadne nadchádzajúce koncerty ani udalosti.
           </div>
         ) : (
-          upcomingEvents.map((ev) => (
-            <div
-              key={ev.id}
-              style={{
-                padding: '12px',
-                borderRadius: '12px',
-                border: '1px solid rgba(255,255,255,0.14)',
-                backgroundColor: 'rgba(20, 20, 26, 0.85)',
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-                <strong>{ev.title}</strong>
-                <span style={{ fontSize: '12px', color: '#4ADE80' }}>
-                  {EVENT_TYPE_LABELS[ev.type]}
-                </span>
-              </div>
-              <div style={{ fontSize: '12px', color: 'rgba(255,255,255,0.72)', marginTop: '4px' }}>
-                {new Date(ev.event_date).toLocaleString('sk-SK', {
-                  day: '2-digit',
-                  month: '2-digit',
-                  year: 'numeric',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
-                {ev.location ? ` · ${ev.location}` : ''}
-              </div>
-              {ev.note && (
-                <div style={{ fontSize: '12px', color: 'rgba(255,255,255,0.6)', marginTop: '4px' }}>
-                  {ev.note}
-                </div>
-              )}
-            </div>
-          ))
+          upcomingEvents.map((ev) => renderEventCard(ev, false))
         )}
       </section>
 
@@ -334,6 +487,7 @@ export function ConcertsPage() {
           border: '1px solid rgba(255,255,255,0.14)',
           backgroundColor: 'rgba(18, 18, 22, 0.78)',
           padding: '12px',
+          minWidth: 0,
         }}
       >
         <button
@@ -366,28 +520,7 @@ export function ConcertsPage() {
                 Zatiaľ žiadne odohrané koncerty.
               </div>
             ) : (
-              playedConcerts.map((ev) => (
-                <div
-                  key={ev.id}
-                  style={{
-                    padding: '10px 12px',
-                    borderRadius: '10px',
-                    border: '1px solid rgba(225, 29, 72, 0.45)',
-                    backgroundColor: 'rgba(159, 18, 57, 0.2)',
-                  }}
-                >
-                  <strong style={{ fontSize: '13px' }}>{ev.title}</strong>
-                  <div style={{ fontSize: '12px', color: 'rgba(255,255,255,0.75)', marginTop: '3px' }}>
-                    {new Date(ev.event_date).toLocaleDateString('sk-SK')}
-                    {ev.location ? ` · ${ev.location}` : ''}
-                  </div>
-                  {ev.note && (
-                    <div style={{ fontSize: '12px', color: 'rgba(255,255,255,0.65)', marginTop: '3px' }}>
-                      {ev.note}
-                    </div>
-                  )}
-                </div>
-              ))
+              playedConcerts.map((ev) => renderEventCard(ev, true))
             )}
           </div>
         )}
