@@ -4,6 +4,7 @@ import {
   Check,
   Minus,
   Package,
+  Pencil,
   Plus,
   Search,
   Trash2,
@@ -29,6 +30,15 @@ interface MerchItem {
   price_eur: number | string
   updated_by: string | null
   updated_at: string
+}
+
+interface EditDraft {
+  title: string
+  category: MerchCategory
+  variant: string
+  stockQty: string
+  minStock: string
+  priceEur: string
 }
 
 type ProfileRow = Profile & {
@@ -114,6 +124,9 @@ export function BandMerch({ currentUserId }: BandMerchProps) {
   const [saving, setSaving] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editDraft, setEditDraft] = useState<EditDraft | null>(null)
 
   const loadAll = async () => {
     setError(null)
@@ -302,6 +315,87 @@ export function BandMerch({ currentUserId }: BandMerchProps) {
     setSaving(false)
   }
 
+  const startEdit = (item: MerchItem) => {
+    setConfirmDeleteId(null)
+    setEditingId(item.id)
+    setEditDraft({
+      title: item.title,
+      category: item.category,
+      variant: item.variant || '',
+      stockQty: String(item.stock_qty),
+      minStock: String(item.min_stock),
+      priceEur: String(item.price_eur),
+    })
+  }
+
+  const cancelEdit = () => {
+    setEditingId(null)
+    setEditDraft(null)
+  }
+
+  const handleSaveEdit = async (item: MerchItem) => {
+    if (!editDraft || !editDraft.title.trim()) return
+
+    const nextQty = Math.max(0, Number(editDraft.stockQty) || 0)
+    const nextMin = Math.max(0, Number(editDraft.minStock) || 0)
+    const nextPrice = Math.max(0, Number(editDraft.priceEur.replace(',', '.')) || 0)
+    const nextTitle = editDraft.title.trim()
+    const nextVariant = editDraft.variant.trim()
+    const updatedAt = new Date().toISOString()
+
+    setBusyId(item.id)
+    setError(null)
+
+    const { error: uErr } = await supabase
+      .from('merch_items')
+      .update({
+        title: nextTitle,
+        category: editDraft.category,
+        variant: nextVariant,
+        stock_qty: nextQty,
+        min_stock: nextMin,
+        price_eur: nextPrice,
+        updated_by: currentUserId || null,
+        updated_at: updatedAt,
+      })
+      .eq('id', item.id)
+
+    if (uErr) {
+      setError(`Úprava položky zlyhala: ${uErr.message}`)
+    } else {
+      const diff = nextQty - item.stock_qty
+      if (diff !== 0) {
+        await supabase.from('merch_movements').insert({
+          item_id: item.id,
+          user_id: currentUserId || null,
+          delta: diff,
+          reason: 'úprava stavu',
+        })
+      }
+
+      setItems((prev) =>
+        prev.map((row) =>
+          row.id === item.id
+            ? {
+                ...row,
+                title: nextTitle,
+                category: editDraft.category,
+                variant: nextVariant,
+                stock_qty: nextQty,
+                min_stock: nextMin,
+                price_eur: nextPrice,
+                updated_by: currentUserId || null,
+                updated_at: updatedAt,
+              }
+            : row
+        )
+      )
+      setEditingId(null)
+      setEditDraft(null)
+    }
+    setBusyId(null)
+  }
+
   const handleDelete = async (id: string) => {
     setBusyId(id)
     setError(null)
@@ -311,6 +405,10 @@ export function BandMerch({ currentUserId }: BandMerchProps) {
     } else {
       setItems((prev) => prev.filter((row) => row.id !== id))
       setConfirmDeleteId(null)
+      if (editingId === id) {
+        setEditingId(null)
+        setEditDraft(null)
+      }
     }
     setBusyId(null)
   }
@@ -555,12 +653,12 @@ export function BandMerch({ currentUserId }: BandMerchProps) {
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(115px, 1fr))', gap: '8px' }}>
           <div>
-            <label htmlFor="merch-variant" style={LABEL_STYLE}>Veľkosť / verzia</label>
+            <label htmlFor="merch-variant" style={LABEL_STYLE}>Veľkosť</label>
             <input
               id="merch-variant"
               value={variant}
               onChange={(e) => setVariant(e.target.value)}
-              placeholder="L, digipack"
+              placeholder="L"
               style={FIELD_STYLE}
             />
           </div>
@@ -629,6 +727,7 @@ export function BandMerch({ currentUserId }: BandMerchProps) {
         filteredItems.map((item) => {
           const isLow = item.stock_qty <= item.min_stock
           const isConfirming = confirmDeleteId === item.id
+          const isEditing = editingId === item.id && editDraft !== null
           const unitPrice = Number(item.price_eur) || 0
           const rowTotal = unitPrice * (Number(item.stock_qty) || 0)
 
@@ -642,72 +741,217 @@ export function BandMerch({ currentUserId }: BandMerchProps) {
                 borderRadius: '12px',
                 padding: '12px 14px',
                 display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
+                flexDirection: 'column',
                 gap: '10px',
               }}
             >
-              <div style={{ minWidth: 0 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                  <span style={{ fontWeight: 800, fontSize: '15px' }}>{item.title}</span>
-                  {item.variant && (
-                    <span style={{ fontSize: '11px', padding: '2px 7px', borderRadius: '999px', backgroundColor: ELEVATED_BG, border: BORDER_STYLE }}>
-                      {item.variant}
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '10px',
+                }}
+              >
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                    <span style={{ fontWeight: 800, fontSize: '15px' }}>{item.title}</span>
+                    {item.variant && (
+                      <span style={{ fontSize: '11px', padding: '2px 7px', borderRadius: '999px', backgroundColor: ELEVATED_BG, border: BORDER_STYLE }}>
+                        {item.variant}
+                      </span>
+                    )}
+                    {isLow && (
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '11px', color: '#FCA5A5', fontWeight: 700 }}>
+                        <AlertTriangle size={12} /> Nízky stav
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginTop: '6px', fontSize: '12px', color: 'var(--text-secondary)' }}>
+                    <span>
+                      {CATEGORY_SINGULAR[item.category]} · {formatEur(unitPrice)}/ks · spolu{' '}
+                      <strong style={{ color: '#86EFAC' }}>{formatEur(rowTotal)}</strong>
                     </span>
-                  )}
-                  {isLow && (
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '11px', color: '#FCA5A5', fontWeight: 700 }}>
-                      <AlertTriangle size={12} /> Nízky stav
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#FDE68A', fontWeight: 700 }}>
+                      <User size={11} /> {getAuthor(item.updated_by)}
                     </span>
-                  )}
+                  </div>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginTop: '6px', fontSize: '12px', color: 'var(--text-secondary)' }}>
-                  <span>
-                    {CATEGORY_SINGULAR[item.category]} · {formatEur(unitPrice)}/ks · spolu{' '}
-                    <strong style={{ color: '#86EFAC' }}>{formatEur(rowTotal)}</strong>
-                  </span>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#FDE68A', fontWeight: 700 }}>
-                    <User size={11} /> {getAuthor(item.updated_by)}
-                  </span>
-                </div>
-              </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-                <button
-                  type="button"
-                  disabled={busyId === item.id || item.stock_qty <= 0}
-                  onClick={() => void handleAdjust(item, -1)}
-                  style={{ width: '32px', height: '32px', borderRadius: '8px', border: BORDER_STYLE, backgroundColor: ELEVATED_BG, color: '#fff', display: 'grid', placeItems: 'center', cursor: 'pointer' }}
-                >
-                  <Minus size={14} />
-                </button>
-                <span style={{ minWidth: '34px', textAlign: 'center', fontWeight: 900, fontSize: '16px', color: isLow ? '#EF4444' : '#22C55E' }}>
-                  {item.stock_qty}
-                </span>
-                <button
-                  type="button"
-                  disabled={busyId === item.id}
-                  onClick={() => void handleAdjust(item, 1)}
-                  style={{ width: '32px', height: '32px', borderRadius: '8px', border: BORDER_STYLE, backgroundColor: ELEVATED_BG, color: '#fff', display: 'grid', placeItems: 'center', cursor: 'pointer' }}
-                >
-                  <Plus size={14} />
-                </button>
-
-                {isConfirming ? (
-                  <>
-                    <button type="button" onClick={() => void handleDelete(item.id)} style={{ width: '32px', height: '32px', borderRadius: '8px', border: '1px solid #EF4444', backgroundColor: 'rgba(220,38,38,0.28)', color: '#FCA5A5', display: 'grid', placeItems: 'center' }}>
-                      <Check size={14} />
-                    </button>
-                    <button type="button" onClick={() => setConfirmDeleteId(null)} style={{ width: '32px', height: '32px', borderRadius: '8px', border: BORDER_STYLE, backgroundColor: ELEVATED_BG, color: '#fff', display: 'grid', placeItems: 'center' }}>
-                      <X size={14} />
-                    </button>
-                  </>
-                ) : (
-                  <button type="button" onClick={() => setConfirmDeleteId(item.id)} style={{ width: '32px', height: '32px', borderRadius: '8px', border: '1px solid rgba(239,68,68,0.35)', backgroundColor: 'rgba(239,68,68,0.12)', color: '#FCA5A5', display: 'grid', placeItems: 'center' }}>
-                    <Trash2 size={14} />
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                  <button
+                    type="button"
+                    disabled={busyId === item.id || item.stock_qty <= 0}
+                    onClick={() => void handleAdjust(item, -1)}
+                    style={{ width: '32px', height: '32px', borderRadius: '8px', border: BORDER_STYLE, backgroundColor: ELEVATED_BG, color: '#fff', display: 'grid', placeItems: 'center', cursor: 'pointer' }}
+                  >
+                    <Minus size={14} />
                   </button>
-                )}
+                  <span style={{ minWidth: '34px', textAlign: 'center', fontWeight: 900, fontSize: '16px', color: isLow ? '#EF4444' : '#22C55E' }}>
+                    {item.stock_qty}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={busyId === item.id}
+                    onClick={() => void handleAdjust(item, 1)}
+                    style={{ width: '32px', height: '32px', borderRadius: '8px', border: BORDER_STYLE, backgroundColor: ELEVATED_BG, color: '#fff', display: 'grid', placeItems: 'center', cursor: 'pointer' }}
+                  >
+                    <Plus size={14} />
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-label="Upraviť položku"
+                    disabled={busyId === item.id}
+                    onClick={() => (isEditing ? cancelEdit() : startEdit(item))}
+                    style={{
+                      width: '32px',
+                      height: '32px',
+                      borderRadius: '8px',
+                      border: isEditing ? '1px solid #FDE68A' : BORDER_STYLE,
+                      backgroundColor: isEditing ? 'rgba(253,230,138,0.16)' : ELEVATED_BG,
+                      color: isEditing ? '#FDE68A' : '#fff',
+                      display: 'grid',
+                      placeItems: 'center',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Pencil size={14} />
+                  </button>
+
+                  {isConfirming ? (
+                    <>
+                      <button type="button" onClick={() => void handleDelete(item.id)} style={{ width: '32px', height: '32px', borderRadius: '8px', border: '1px solid #EF4444', backgroundColor: 'rgba(220,38,38,0.28)', color: '#FCA5A5', display: 'grid', placeItems: 'center' }}>
+                        <Check size={14} />
+                      </button>
+                      <button type="button" onClick={() => setConfirmDeleteId(null)} style={{ width: '32px', height: '32px', borderRadius: '8px', border: BORDER_STYLE, backgroundColor: ELEVATED_BG, color: '#fff', display: 'grid', placeItems: 'center' }}>
+                        <X size={14} />
+                      </button>
+                    </>
+                  ) : (
+                    <button type="button" onClick={() => setConfirmDeleteId(item.id)} style={{ width: '32px', height: '32px', borderRadius: '8px', border: '1px solid rgba(239,68,68,0.35)', backgroundColor: 'rgba(239,68,68,0.12)', color: '#FCA5A5', display: 'grid', placeItems: 'center' }}>
+                      <Trash2 size={14} />
+                    </button>
+                  )}
+                </div>
               </div>
+
+              {isEditing && editDraft && (
+                <div
+                  style={{
+                    backgroundColor: ELEVATED_BG,
+                    border: BORDER_STYLE,
+                    borderRadius: '10px',
+                    padding: '10px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '8px',
+                  }}
+                >
+                  <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: '8px' }}>
+                    <div>
+                      <label style={LABEL_STYLE}>Názov</label>
+                      <input
+                        value={editDraft.title}
+                        onChange={(e) => setEditDraft({ ...editDraft, title: e.target.value })}
+                        style={FIELD_STYLE}
+                      />
+                    </div>
+                    <div>
+                      <label style={LABEL_STYLE}>Kategória</label>
+                      <select
+                        value={editDraft.category}
+                        onChange={(e) =>
+                          setEditDraft({ ...editDraft, category: e.target.value as MerchCategory })
+                        }
+                        style={FIELD_STYLE}
+                      >
+                        {(Object.keys(CATEGORY_LABELS) as MerchCategory[]).map((k) => (
+                          <option key={k} value={k}>
+                            {CATEGORY_SINGULAR[k]}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(115px, 1fr))', gap: '8px' }}>
+                    <div>
+                      <label style={LABEL_STYLE}>Veľkosť</label>
+                      <input
+                        value={editDraft.variant}
+                        onChange={(e) => setEditDraft({ ...editDraft, variant: e.target.value })}
+                        placeholder="L"
+                        style={FIELD_STYLE}
+                      />
+                    </div>
+                    <div>
+                      <label style={LABEL_STYLE}>Počet kusov</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={editDraft.stockQty}
+                        onChange={(e) => setEditDraft({ ...editDraft, stockQty: e.target.value })}
+                        style={FIELD_STYLE}
+                      />
+                    </div>
+                    <div>
+                      <label style={LABEL_STYLE}>Min. stav</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={editDraft.minStock}
+                        onChange={(e) => setEditDraft({ ...editDraft, minStock: e.target.value })}
+                        style={FIELD_STYLE}
+                      />
+                    </div>
+                    <div>
+                      <label style={LABEL_STYLE}>Cena (€ / ks)</label>
+                      <input
+                        value={editDraft.priceEur}
+                        onChange={(e) => setEditDraft({ ...editDraft, priceEur: e.target.value })}
+                        style={FIELD_STYLE}
+                      />
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                    <button
+                      type="button"
+                      onClick={cancelEdit}
+                      style={{
+                        padding: '7px 12px',
+                        borderRadius: '8px',
+                        border: BORDER_STYLE,
+                        backgroundColor: CARD_BG,
+                        color: '#fff',
+                        fontSize: '12px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Zrušiť
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === item.id || !editDraft.title.trim()}
+                      onClick={() => void handleSaveEdit(item)}
+                      style={{
+                        padding: '7px 12px',
+                        borderRadius: '8px',
+                        border: 'none',
+                        backgroundColor: '#22C55E',
+                        color: '#0A0A0C',
+                        fontSize: '12px',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Uložiť zmeny
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )
         })
