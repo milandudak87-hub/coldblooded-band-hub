@@ -8,6 +8,7 @@ import { ConcertsPage } from './components/ConcertsPage'
 import { BandFinances } from './components/BandFinances'
 import { BandRent } from './components/BandRent'
 import { BandMerch } from './components/BandMerch'
+import { BandConcertSales } from './components/BandConcertSales'
 
 const LOGO_URL =
   'https://www.coldblooded.sk/user/documents/upload/IMG_20260517_202059.png'
@@ -34,7 +35,7 @@ const LOGO_WATERMARK_STYLE: CSSProperties = {
 export function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(true)
-  const [activeTab, setActiveTab] = useState<AppTab | 'merch'>('home')
+  const [activeTab, setActiveTab] = useState<AppTab>('home')
   const [unreadMessages, setUnreadMessages] = useState(0)
 
   const [email, setEmail] = useState('')
@@ -127,6 +128,8 @@ export function App() {
         return 'KONCERTY'
       case 'merch':
         return 'SKLAD / MERCH'
+      case 'sales':
+        return 'PREDAJ / KONCERT'
       case 'rent':
         return 'NÁJOM'
       default:
@@ -305,6 +308,12 @@ export function App() {
         {activeTab === 'finances' && <BandFinances currentUserId={currentUserId} />}
         {activeTab === 'events' && <ConcertsPage />}
         {activeTab === 'merch' && <BandMerch currentUserId={currentUserId} />}
+        {activeTab === 'sales' && (
+          <BandConcertSales
+            currentUserId={currentUserId}
+            onGoToFinances={() => setActiveTab('finances')}
+          />
+        )}
         {activeTab === 'rent' && <BandRent currentUserId={currentUserId} />}
       </main>
 
