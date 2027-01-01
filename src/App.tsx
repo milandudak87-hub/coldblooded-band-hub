@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Home, MessageSquare, Wallet, Calendar, LogOut } from 'lucide-react'
+import { Home, MessageSquare, Wallet, Calendar, LogOut, Mail, Lock } from 'lucide-react'
 import { supabase } from './lib/supabase'
 import { BandHome, type AppTab as HomeTab } from './components/BandHome'
 import { BandChat } from './components/BandChat'
@@ -212,8 +212,9 @@ export function App() {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          padding: '16px',
+          padding: '20px',
           backgroundColor: '#0A0A0C',
+          color: '#FFFFFF',
         }}
       >
         <BrandBackground />
@@ -223,61 +224,148 @@ export function App() {
             position: 'relative',
             zIndex: 1,
             width: '100%',
-            maxWidth: '380px',
-            backgroundColor: 'rgba(20, 20, 23, 0.94)',
-            backdropFilter: 'blur(8px)',
-            WebkitBackdropFilter: 'blur(8px)',
-            border: '1px solid var(--border-subtle)',
-            borderRadius: '14px',
-            padding: '20px',
+            maxWidth: '390px',
+            boxSizing: 'border-box',
+            background:
+              'linear-gradient(160deg, rgba(127, 29, 29, 0.26) 0%, rgba(18, 18, 22, 0.94) 52%)',
+            backdropFilter: 'blur(12px)',
+            WebkitBackdropFilter: 'blur(12px)',
+            border: '1px solid rgba(239, 68, 68, 0.36)',
+            borderRadius: '18px',
+            padding: '24px 20px',
             display: 'flex',
             flexDirection: 'column',
-            gap: '12px',
+            gap: '14px',
+            boxShadow: '0 18px 42px rgba(0, 0, 0, 0.55)',
           }}
         >
-          <div style={{ fontWeight: 800, fontSize: '18px' }}>COLDBLOODED</div>
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="E-mail"
-            required
-            style={{
-              backgroundColor: 'var(--bg-elevated)',
-              border: '1px solid var(--border-subtle)',
-              borderRadius: '10px',
-              padding: '11px 12px',
-              fontSize: '15px',
-            }}
-          />
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Heslo"
-            required
-            style={{
-              backgroundColor: 'var(--bg-elevated)',
-              border: '1px solid var(--border-subtle)',
-              borderRadius: '10px',
-              padding: '11px 12px',
-              fontSize: '15px',
-            }}
-          />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+            <div
+              style={{
+                fontSize: '11px',
+                fontWeight: 800,
+                letterSpacing: '0.14em',
+                color: '#F87171',
+                textTransform: 'uppercase',
+              }}
+            >
+              Band Hub
+            </div>
+            <div style={{ fontSize: '24px', fontWeight: 900, letterSpacing: '0.04em' }}>
+              COLDBLOODED
+            </div>
+            <div style={{ fontSize: '13px', color: 'rgba(255, 255, 255, 0.72)' }}>
+              Prihlás sa do kapelného prehľadu.
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            <label
+              htmlFor="login-email"
+              style={{ fontSize: '12px', fontWeight: 700, color: 'rgba(255, 255, 255, 0.85)' }}
+            >
+              E-mail
+            </label>
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+              <Mail
+                size={16}
+                color="rgba(255, 255, 255, 0.5)"
+                style={{ position: 'absolute', left: '13px', pointerEvents: 'none' }}
+              />
+              <input
+                id="login-email"
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="meno@domena.sk"
+                required
+                style={{
+                  width: '100%',
+                  boxSizing: 'border-box',
+                  backgroundColor: 'rgba(10, 10, 14, 0.9)',
+                  color: '#FFFFFF',
+                  caretColor: '#EF4444',
+                  border: '1px solid rgba(255, 255, 255, 0.16)',
+                  borderRadius: '12px',
+                  padding: '12px 14px 12px 38px',
+                  fontSize: '15px',
+                  outline: 'none',
+                }}
+              />
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            <label
+              htmlFor="login-password"
+              style={{ fontSize: '12px', fontWeight: 700, color: 'rgba(255, 255, 255, 0.85)' }}
+            >
+              Heslo
+            </label>
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+              <Lock
+                size={16}
+                color="rgba(255, 255, 255, 0.5)"
+                style={{ position: 'absolute', left: '13px', pointerEvents: 'none' }}
+              />
+              <input
+                id="login-password"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                required
+                style={{
+                  width: '100%',
+                  boxSizing: 'border-box',
+                  backgroundColor: 'rgba(10, 10, 14, 0.9)',
+                  color: '#FFFFFF',
+                  caretColor: '#EF4444',
+                  border: '1px solid rgba(255, 255, 255, 0.16)',
+                  borderRadius: '12px',
+                  padding: '12px 14px 12px 38px',
+                  fontSize: '15px',
+                  outline: 'none',
+                }}
+              />
+            </div>
+          </div>
+
           {authError && (
-            <div style={{ color: 'var(--accent-red)', fontSize: '13px' }}>{authError}</div>
+            <div
+              style={{
+                backgroundColor: 'rgba(127, 29, 29, 0.45)',
+                border: '1px solid rgba(248, 113, 113, 0.55)',
+                borderRadius: '10px',
+                padding: '9px 12px',
+                color: '#FCA5A5',
+                fontSize: '13px',
+              }}
+            >
+              {authError}
+            </div>
           )}
+
           <button
             type="submit"
             disabled={signingIn}
             style={{
-              padding: '12px',
-              borderRadius: '10px',
-              border: 'none',
-              backgroundColor: 'var(--accent-red)',
+              marginTop: '4px',
+              width: '100%',
+              boxSizing: 'border-box',
+              padding: '13px 16px',
+              borderRadius: '12px',
+              border: '1px solid rgba(248, 113, 113, 0.45)',
+              background: 'linear-gradient(135deg, #DC2626 0%, #991B1B 100%)',
               color: '#FFFFFF',
-              fontWeight: 700,
-              cursor: 'pointer',
+              fontSize: '14.5px',
+              fontWeight: 800,
+              letterSpacing: '0.02em',
+              cursor: signingIn ? 'wait' : 'pointer',
+              opacity: signingIn ? 0.75 : 1,
+              boxShadow: '0 8px 20px rgba(153, 27, 27, 0.38)',
             }}
           >
             {signingIn ? 'Prihlasujem...' : 'Prihlásiť sa'}
