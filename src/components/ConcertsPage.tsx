@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Check, Trash2, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { geocodeEventLocation } from '../lib/geocodeEventLocation'
@@ -115,7 +115,7 @@ export function ConcertsPage({ currentUserId }: ConcertsPageProps) {
     return data.user?.id ?? null
   }
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     const cleanTitle = title.trim()
     if (!cleanTitle || !dateInput || saving) return
