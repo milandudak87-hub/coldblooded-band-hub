@@ -109,7 +109,7 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
   const [isInstalled, setIsInstalled] = useState(false)
 
   const [viewYear, setViewYear] = useState(today.getFullYear())
-  const [viewMonth, setViewMonth] = useState(today.getMonth()) // 0-11
+  const [viewMonth, setViewMonth] = useState(today.getMonth())
   const [selectedDay, setSelectedDay] = useState<number>(today.getDate())
 
   useEffect(() => {
@@ -199,7 +199,7 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
 
   const { leadingBlanks, daysInMonth, eventsByDay } = useMemo(() => {
     const firstWeekday = new Date(viewYear, viewMonth, 1).getDay()
-    const leading = (firstWeekday + 6) % 7 // Po=0 ... Ne=6
+    const leading = (firstWeekday + 6) % 7
     const days = new Date(viewYear, viewMonth + 1, 0).getDate()
 
     const map: Record<number, BandEvent[]> = {}
@@ -238,14 +238,21 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
       style={{
         display: 'flex',
         flexDirection: 'column',
+        flex: 1,
+        minHeight: 0,
         height: '100%',
         overflowY: 'auto',
+        overflowX: 'hidden',
+        WebkitOverflowScrolling: 'touch',
+        touchAction: 'pan-y',
         padding: '16px',
+        paddingBottom: '96px',
         gap: '12px',
       }}
     >
       <div
         style={{
+          flexShrink: 0,
           background:
             'linear-gradient(135deg, rgba(127, 29, 29, 0.28) 0%, rgba(18, 18, 22, 0.78) 60%)',
           border: '1px solid rgba(239, 68, 68, 0.34)',
@@ -302,7 +309,14 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
         )}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+      <div
+        style={{
+          flexShrink: 0,
+          display: 'grid',
+          gridTemplateColumns: '1fr 1fr',
+          gap: '10px',
+        }}
+      >
         <button
           type="button"
           onClick={() => onNavigate('finances')}
@@ -413,6 +427,7 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
         type="button"
         onClick={() => onNavigate('rent')}
         style={{
+          flexShrink: 0,
           textAlign: 'left',
           backgroundColor: CARD_BG,
           border: CARD_BORDER,
@@ -457,6 +472,7 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
         type="button"
         onClick={() => onNavigate('events')}
         style={{
+          flexShrink: 0,
           textAlign: 'left',
           backgroundColor: CARD_BG,
           border: CARD_BORDER,
@@ -522,9 +538,9 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
         )}
       </button>
 
-      {/* Mesačný plánovač v štýle nástennej tabule */}
       <section
         style={{
+          flexShrink: 0,
           backgroundColor: CARD_BG,
           border: CARD_BORDER,
           borderRadius: '14px',
@@ -538,7 +554,8 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
             alignItems: 'center',
             justifyContent: 'space-between',
             padding: '11px 14px',
-            background: 'linear-gradient(90deg, rgba(127, 29, 29, 0.55) 0%, rgba(18, 18, 22, 0.9) 100%)',
+            background:
+              'linear-gradient(90deg, rgba(127, 29, 29, 0.55) 0%, rgba(18, 18, 22, 0.9) 100%)',
             borderBottom: '1px solid rgba(255, 255, 255, 0.12)',
           }}
         >
@@ -601,7 +618,6 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
           </div>
         </div>
 
-        {/* Hlavička dní Po–Ne */}
         <div
           style={{
             display: 'grid',
@@ -629,7 +645,6 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
           ))}
         </div>
 
-        {/* Mriežka dní */}
         <div
           style={{
             display: 'grid',
@@ -671,9 +686,7 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
                   display: 'flex',
                   flexDirection: 'column',
                   gap: '3px',
-                  backgroundColor: isSelected
-                    ? 'rgba(127, 29, 29, 0.32)'
-                    : 'transparent',
+                  backgroundColor: isSelected ? 'rgba(127, 29, 29, 0.32)' : 'transparent',
                   border: 'none',
                   borderRight: '1px solid rgba(255, 255, 255, 0.08)',
                   borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
@@ -743,7 +756,6 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
           })}
         </div>
 
-        {/* Legenda + udalosti zvoleného dňa */}
         <div
           style={{
             padding: '10px 14px',
@@ -753,7 +765,15 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
             backgroundColor: 'rgba(0, 0, 0, 0.25)',
           }}
         >
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', fontSize: '11px', color: 'var(--text-secondary)' }}>
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: '10px',
+              fontSize: '11px',
+              color: 'var(--text-secondary)',
+            }}
+          >
             {(['gig', 'rehearsal', 'studio', 'other'] as EventKind[]).map((k) => (
               <span key={k} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
                 <span
@@ -769,7 +789,14 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
             ))}
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: '8px',
+            }}
+          >
             <div style={{ fontSize: '12.5px', color: '#FFFFFF' }}>
               <strong style={{ color: '#F87171' }}>
                 {selectedDay}. {MONTHS_SK[viewMonth]}:
