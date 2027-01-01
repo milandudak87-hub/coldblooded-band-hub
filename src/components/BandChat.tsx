@@ -161,10 +161,49 @@ function resolveMemberProfile(msg: ChatMessage, isMe: boolean): MemberProfile {
   }
 }
 
-function formatTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString('sk-SK', {
+function formatMessageDateTime(iso: string): string {
+  const date = new Date(iso)
+  const datePart = date.toLocaleDateString('sk-SK', {
+    day: '2-digit',
+    month: '2-digit',
+    year: date.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined,
+  })
+  const timePart = date.toLocaleTimeString('sk-SK', {
     hour: '2-digit',
     minute: '2-digit',
+  })
+  return `${datePart} ${timePart}`
+}
+
+function formatSeenDateTime(iso: string): string {
+  const date = new Date(iso)
+  const now = new Date()
+  const isSameDay = date.toDateString() === now.toDateString()
+  const timePart = date.toLocaleTimeString('sk-SK', {
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+  if (isSameDay) return timePart
+  const datePart = date.toLocaleDateString('sk-SK', {
+    day: '2-digit',
+    month: '2-digit',
+  })
+  return `${datePart} ${timePart}`
+}
+
+function formatDayLabel(iso: string): string {
+  const date = new Date(iso)
+  const today = new Date()
+  const yesterday = new Date()
+  yesterday.setDate(today.getDate() - 1)
+
+  if (date.toDateString() === today.toDateString()) return 'Dnes'
+  if (date.toDateString() === yesterday.toDateString()) return 'Včera'
+
+  return date.toLocaleDateString('sk-SK', {
+    day: 'numeric',
+    month: 'long',
+    year: date.getFullYear() !== today.getFullYear() ? 'numeric' : undefined,
   })
 }
 
@@ -813,7 +852,13 @@ export function BandChat({ currentUserId }: BandChatProps) {
           </div>
         )}
 
-        {messages.map((msg) => {
+        {messages.map((msg, index) => {
+          const prevMsg = messages[index - 1]
+          const showDateSeparator =
+            !prevMsg ||
+            new Date(prevMsg.created_at).toDateString() !==
+              new Date(msg.created_at).toDateString()
+
           const isMe = msg.user_id === currentUserId
           const profile = resolveMemberProfile(msg, isMe)
           const readers = (readsByMessage[msg.id] ?? []).filter(
@@ -834,193 +879,218 @@ export function BandChat({ currentUserId }: BandChatProps) {
           const isPickerOpen = reactionPickerMsgId === msg.id
 
           return (
-            <div
-              key={msg.id}
-              style={{
-                display: 'flex',
-                justifyContent: isMe ? 'flex-end' : 'flex-start',
-              }}
-            >
+            <div key={msg.id}>
+              {showDateSeparator && (
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'center',
+                    margin: '8px 0 6px',
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      color: 'rgba(255,255,255,0.75)',
+                      backgroundColor: 'rgba(20, 20, 26, 0.85)',
+                      border: '1px solid rgba(255,255,255,0.14)',
+                      borderRadius: '999px',
+                      padding: '3px 10px',
+                    }}
+                  >
+                    {formatDayLabel(msg.created_at)}
+                  </span>
+                </div>
+              )}
+
               <div
-                onClick={() =>
-                  setExpandedMessageId((prev) => (prev === msg.id ? null : msg.id))
-                }
                 style={{
-                  maxWidth: '78%',
-                  backgroundColor: profile.bubbleBg,
-                  backdropFilter: 'blur(4px)',
-                  WebkitBackdropFilter: 'blur(4px)',
-                  border: `1px solid ${profile.border}`,
-                  borderRadius: '14px',
-                  padding: '9px 12px',
-                  boxShadow: '0 6px 18px rgba(0, 0, 0, 0.25)',
-                  cursor: 'pointer',
+                  display: 'flex',
+                  justifyContent: isMe ? 'flex-end' : 'flex-start',
                 }}
               >
                 <div
+                  onClick={() =>
+                    setExpandedMessageId((prev) => (prev === msg.id ? null : msg.id))
+                  }
                   style={{
-                    display: 'flex',
-                    alignItems: 'baseline',
-                    gap: '8px',
-                    marginBottom: '3px',
+                    maxWidth: '78%',
+                    backgroundColor: profile.bubbleBg,
+                    backdropFilter: 'blur(4px)',
+                    WebkitBackdropFilter: 'blur(4px)',
+                    border: `1px solid ${profile.border}`,
+                    borderRadius: '14px',
+                    padding: '9px 12px',
+                    boxShadow: '0 6px 18px rgba(0, 0, 0, 0.25)',
+                    cursor: 'pointer',
                   }}
                 >
-                  <span style={{ fontSize: '12px', fontWeight: 800, color: profile.nameColor }}>
-                    {profile.name}
-                  </span>
-                  <span style={{ fontSize: '11px', color: 'rgba(255,255,255,0.62)' }}>
-                    {formatTime(msg.created_at)}
-                  </span>
-                </div>
-
-                {msg.body && (
-                  <div style={{ fontSize: '14px', lineHeight: 1.35, color: '#FFFFFF' }}>
-                    {msg.body}
-                  </div>
-                )}
-
-                <AttachmentView msg={msg} />
-
-                <div
-                  onClick={(e) => e.stopPropagation()}
-                  style={{
-                    marginTop: '7px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '5px',
-                    flexWrap: 'wrap',
-                  }}
-                >
-                  {Object.entries(groupedReactions).map(([emoji, info]) => (
-                    <button
-                      key={emoji}
-                      type="button"
-                      title={info.names.join(', ')}
-                      onClick={() => void handleToggleReaction(msg.id, emoji)}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                        padding: '2px 7px',
-                        borderRadius: '999px',
-                        fontSize: '12px',
-                        color: '#FFFFFF',
-                        cursor: 'pointer',
-                        backgroundColor: info.mine
-                          ? 'rgba(225, 29, 72, 0.34)'
-                          : 'rgba(0, 0, 0, 0.28)',
-                        border: info.mine
-                          ? '1px solid rgba(251, 113, 133, 0.75)'
-                          : '1px solid rgba(255,255,255,0.16)',
-                      }}
-                    >
-                      <span>{emoji}</span>
-                      <span>{info.count}</span>
-                    </button>
-                  ))}
-
-                  <button
-                    type="button"
-                    aria-label="Reagovať na správu"
-                    onClick={() =>
-                      setReactionPickerMsgId((prev) => (prev === msg.id ? null : msg.id))
-                    }
+                  <div
                     style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      width: '24px',
-                      height: '24px',
-                      borderRadius: '999px',
-                      border: '1px solid rgba(255,255,255,0.16)',
-                      backgroundColor: 'rgba(0, 0, 0, 0.25)',
-                      color: 'rgba(255,255,255,0.82)',
-                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'baseline',
+                      gap: '8px',
+                      marginBottom: '3px',
                     }}
                   >
-                    <Smile size={13} />
-                  </button>
-                </div>
+                    <span style={{ fontSize: '12px', fontWeight: 800, color: profile.nameColor }}>
+                      {profile.name}
+                    </span>
+                    <span style={{ fontSize: '11px', color: 'rgba(255,255,255,0.62)' }}>
+                      {formatMessageDateTime(msg.created_at)}
+                    </span>
+                  </div>
 
-                {isPickerOpen && (
+                  {msg.body && (
+                    <div style={{ fontSize: '14px', lineHeight: 1.35, color: '#FFFFFF' }}>
+                      {msg.body}
+                    </div>
+                  )}
+
+                  <AttachmentView msg={msg} />
+
                   <div
                     onClick={(e) => e.stopPropagation()}
                     style={{
-                      marginTop: '6px',
+                      marginTop: '7px',
                       display: 'flex',
-                      gap: '4px',
+                      alignItems: 'center',
+                      gap: '5px',
                       flexWrap: 'wrap',
-                      padding: '6px',
-                      borderRadius: '10px',
-                      backgroundColor: 'rgba(12, 12, 16, 0.92)',
-                      border: '1px solid rgba(255,255,255,0.16)',
                     }}
                   >
-                    {QUICK_EMOJIS.map((emoji) => (
+                    {Object.entries(groupedReactions).map(([emoji, info]) => (
                       <button
                         key={emoji}
                         type="button"
-                        onClick={() => {
-                          void handleToggleReaction(msg.id, emoji)
-                          setReactionPickerMsgId(null)
-                        }}
+                        title={info.names.join(', ')}
+                        onClick={() => void handleToggleReaction(msg.id, emoji)}
                         style={{
-                          background: 'rgba(255,255,255,0.08)',
-                          border: 'none',
-                          borderRadius: '7px',
-                          padding: '4px 6px',
-                          fontSize: '16px',
-                          lineHeight: 1,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                          padding: '2px 7px',
+                          borderRadius: '999px',
+                          fontSize: '12px',
+                          color: '#FFFFFF',
                           cursor: 'pointer',
+                          backgroundColor: info.mine
+                            ? 'rgba(225, 29, 72, 0.34)'
+                            : 'rgba(0, 0, 0, 0.28)',
+                          border: info.mine
+                            ? '1px solid rgba(251, 113, 133, 0.75)'
+                            : '1px solid rgba(255,255,255,0.16)',
                         }}
                       >
-                        {emoji}
+                        <span>{emoji}</span>
+                        <span>{info.count}</span>
                       </button>
                     ))}
+
+                    <button
+                      type="button"
+                      aria-label="Reagovať na správu"
+                      onClick={() =>
+                        setReactionPickerMsgId((prev) => (prev === msg.id ? null : msg.id))
+                      }
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: '24px',
+                        height: '24px',
+                        borderRadius: '999px',
+                        border: '1px solid rgba(255,255,255,0.16)',
+                        backgroundColor: 'rgba(0, 0, 0, 0.25)',
+                        color: 'rgba(255,255,255,0.82)',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <Smile size={13} />
+                    </button>
                   </div>
-                )}
 
-                <div
-                  style={{
-                    marginTop: '5px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: isMe ? 'flex-end' : 'flex-start',
-                    gap: '4px',
-                    fontSize: '11px',
-                    color: 'rgba(255,255,255,0.68)',
-                  }}
-                >
-                  <Eye size={12} />
-                  {readers.length > 0 ? (
-                    <span>
-                      Videl: {readers.map((r) => resolveShortNameByUserId(r.user_id)).join(', ')}
-                    </span>
-                  ) : (
-                    <span>Zatiaľ nikto</span>
+                  {isPickerOpen && (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      style={{
+                        marginTop: '6px',
+                        display: 'flex',
+                        gap: '4px',
+                        flexWrap: 'wrap',
+                        padding: '6px',
+                        borderRadius: '10px',
+                        backgroundColor: 'rgba(12, 12, 16, 0.92)',
+                        border: '1px solid rgba(255,255,255,0.16)',
+                      }}
+                    >
+                      {QUICK_EMOJIS.map((emoji) => (
+                        <button
+                          key={emoji}
+                          type="button"
+                          onClick={() => {
+                            void handleToggleReaction(msg.id, emoji)
+                            setReactionPickerMsgId(null)
+                          }}
+                          style={{
+                            background: 'rgba(255,255,255,0.08)',
+                            border: 'none',
+                            borderRadius: '7px',
+                            padding: '4px 6px',
+                            fontSize: '16px',
+                            lineHeight: 1,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {emoji}
+                        </button>
+                      ))}
+                    </div>
                   )}
-                </div>
 
-                {isExpanded && readers.length > 0 && (
                   <div
                     style={{
                       marginTop: '5px',
-                      paddingTop: '5px',
-                      borderTop: '1px solid rgba(255,255,255,0.14)',
-                      fontSize: '11px',
-                      color: 'rgba(255,255,255,0.78)',
                       display: 'flex',
-                      flexDirection: 'column',
-                      gap: '2px',
+                      alignItems: 'center',
+                      justifyContent: isMe ? 'flex-end' : 'flex-start',
+                      gap: '4px',
+                      fontSize: '11px',
+                      color: 'rgba(255,255,255,0.68)',
                     }}
                   >
-                    {readers.map((r) => (
-                      <div key={r.user_id}>
-                        {resolveShortNameByUserId(r.user_id)} · {formatTime(r.seen_at)}
-                      </div>
-                    ))}
+                    <Eye size={12} />
+                    {readers.length > 0 ? (
+                      <span>
+                        Videl: {readers.map((r) => resolveShortNameByUserId(r.user_id)).join(', ')}
+                      </span>
+                    ) : (
+                      <span>Zatiaľ nikto</span>
+                    )}
                   </div>
-                )}
+
+                  {isExpanded && readers.length > 0 && (
+                    <div
+                      style={{
+                        marginTop: '5px',
+                        paddingTop: '5px',
+                        borderTop: '1px solid rgba(255,255,255,0.14)',
+                        fontSize: '11px',
+                        color: 'rgba(255,255,255,0.78)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '2px',
+                      }}
+                    >
+                      {readers.map((r) => (
+                        <div key={r.user_id}>
+                          {resolveShortNameByUserId(r.user_id)} · {formatSeenDateTime(r.seen_at)}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           )
