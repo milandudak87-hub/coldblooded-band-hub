@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
-import { Check, RotateCcw, ReceiptText, X } from 'lucide-react'
+import { Check, ReceiptText, RotateCcw, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 
 interface BandConcertSalesProps {
@@ -7,12 +7,16 @@ interface BandConcertSalesProps {
   onGoToFinances?: () => void
 }
 
+type MerchCategory = 'tshirt' | 'tank' | 'cd' | 'pin' | 'pick' | 'keychain' | 'other'
+
 interface MerchItemRow {
   id: string
-  name: string
-  category: string | null
-  price: number | null
-  stock_qty: number | null
+  title: string
+  category: MerchCategory
+  variant: string | null
+  stock_qty: number
+  min_stock: number
+  price_eur: number | string
 }
 
 interface EventOption {
@@ -26,9 +30,6 @@ interface FinanceTxRow {
   id: string
   type: 'income' | 'expense' | string
   amount: number | string
-  category?: string | null
-  note?: string | null
-  created_at?: string | null
 }
 
 interface ConcertSaleRow {
@@ -40,13 +41,6 @@ interface ConcertSaleRow {
   created_at?: string | null
 }
 
-interface CategoryConfig {
-  id: string
-  label: string
-  emoji: string
-  keywords: string[]
-}
-
 interface LastReceipt {
   time: string
   summary: string
@@ -55,39 +49,30 @@ interface LastReceipt {
   change: number
 }
 
-const CATEGORIES: CategoryConfig[] = [
-  { id: 'shirts', label: 'Tričká', emoji: '👕', keywords: ['trick', 'tričk', 'tee', 'shirt'] },
-  { id: 'tanks', label: 'Tielka', emoji: '🎽', keywords: ['tielk', 'tank'] },
-  { id: 'cd', label: 'CD', emoji: '💿', keywords: ['cd', 'vinyl', 'lp', 'album'] },
-  { id: 'pins', label: 'Odznaky', emoji: '🔴', keywords: ['odznak', 'pin', 'badge'] },
-  { id: 'picks', label: 'Brnkátka', emoji: '🎸', keywords: ['brnkat', 'brnkát', 'pick'] },
-  { id: 'keys', label: 'Kľúčenky', emoji: '🔑', keywords: ['kluc', 'kľúč', 'key'] },
+const CATEGORY_META: Array<{ id: MerchCategory; label: string; emoji: string }> = [
+  { id: 'tshirt', label: 'Tričká', emoji: '👕' },
+  { id: 'tank', label: 'Tielka', emoji: '🎽' },
+  { id: 'cd', label: 'CD', emoji: '💿' },
+  { id: 'pin', label: 'Odznaky', emoji: '🔴' },
+  { id: 'pick', label: 'Brnkátka', emoji: '🎸' },
+  { id: 'keychain', label: 'Kľúčenky', emoji: '🔑' },
+  { id: 'other', label: 'Iné', emoji: '📦' },
 ]
 
 const QUICK_BILLS = [10, 20, 50, 100]
 
 function toNum(v: unknown): number {
-  const n = Number(v)
+  const n = Number(String(v ?? 0).replace(',', '.'))
   return Number.isFinite(n) ? n : 0
 }
 
 function formatEur(value: number): string {
-  return (
-    value.toLocaleString('sk-SK', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }) + ' €'
-  )
-}
-
-function matchCategory(item: MerchItemRow): string {
-  const hay = `${item.category ?? ''} ${item.name}`.toLowerCase()
-  for (const cat of CATEGORIES) {
-    if (cat.keywords.some((kw) => hay.includes(kw))) {
-      return cat.id
-    }
-  }
-  return CATEGORIES[0].id
+  return value.toLocaleString('sk-SK', {
+    style: 'currency',
+    currency: 'EUR',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })
 }
 
 const CARD_STYLE: CSSProperties = {
@@ -122,7 +107,7 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [toastMsg, setToastMsg] = useState<string | null>(null)
 
-  const [activeCategory, setActiveCategory] = useState<string>('shirts')
+  const [activeCategory, setActiveCategory] = useState<MerchCategory>('tshirt')
   const [cart, setCart] = useState<Record<string, number>>({})
   const [selectedEventId, setSelectedEventId] = useState<string>('')
   const [customEventTitle, setCustomEventTitle] = useState<string>('')
@@ -142,54 +127,39 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
   const loadAll = useCallback(async () => {
     setErrorMsg(null)
     try {
-      const merchRes = await supabase
-        .from('merch_items')
-        .select('id, name, category, price, stock_qty')
-        .order('name', { ascending: true })
+      const [merchRes, eventsRes, txRes, salesRes] = await Promise.all([
+        supabase
+          .from('merch_items')
+          .select('id, title, category, variant, stock_qty, min_stock, price_eur')
+          .order('category', { ascending: true })
+          .order('title', { ascending: true }),
+        supabase
+          .from('events')
+          .select('id, title, event_date, location')
+          .order('event_date', { ascending: false })
+          .limit(25),
+        supabase.from('band_transactions').select('id, type, amount').limit(200),
+        supabase
+          .from('concert_sales')
+          .select('id, event_title, total_amount, total_pieces, note, created_at')
+          .order('created_at', { ascending: false })
+          .limit(20),
+      ])
 
       if (merchRes.error) {
         throw new Error(`Sklad: ${merchRes.error.message}`)
       }
       setItems((merchRes.data ?? []) as MerchItemRow[])
 
-      // Fallback na band_events, ak tabuľka events neexistuje
-      let evData: EventOption[] = []
-      const eventsRes = await supabase
-        .from('events')
-        .select('id, title, event_date, location')
-        .order('event_date', { ascending: false })
-        .limit(25)
-
       if (!eventsRes.error && eventsRes.data) {
-        evData = eventsRes.data as EventOption[]
-      } else {
-        const bandEventsRes = await supabase
-          .from('band_events')
-          .select('id, title, event_date, location')
-          .order('event_date', { ascending: false })
-          .limit(25)
-        if (!bandEventsRes.error && bandEventsRes.data) {
-          evData = bandEventsRes.data as EventOption[]
-        }
+        const evData = eventsRes.data as EventOption[]
+        setEvents(evData)
+        setSelectedEventId((prev) => prev || evData[0]?.id || '')
       }
-      setEvents(evData)
-      setSelectedEventId((prev) => prev || evData[0]?.id || '')
-
-      const txRes = await supabase
-        .from('band_transactions')
-        .select('id, type, amount, category, note, created_at')
-        .order('created_at', { ascending: false })
-        .limit(60)
 
       if (!txRes.error && txRes.data) {
         setTransactions(txRes.data as FinanceTxRow[])
       }
-
-      const salesRes = await supabase
-        .from('concert_sales')
-        .select('id, event_title, total_amount, total_pieces, note, created_at')
-        .order('created_at', { ascending: false })
-        .limit(20)
 
       if (!salesRes.error && salesRes.data) {
         setSalesHistory(salesRes.data as ConcertSaleRow[])
@@ -213,11 +183,11 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
   }, [transactions])
 
   const categorizedItems = useMemo(() => {
-    const map: Record<string, MerchItemRow[]> = {}
-    for (const cat of CATEGORIES) map[cat.id] = []
+    const map = {} as Record<MerchCategory, MerchItemRow[]>
+    for (const c of CATEGORY_META) map[c.id] = []
     for (const item of items) {
-      const catId = matchCategory(item)
-      map[catId].push(item)
+      const cat = map[item.category] ? item.category : 'other'
+      map[cat].push(item)
     }
     return map
   }, [items])
@@ -232,7 +202,7 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
     for (const item of items) {
       const qty = cart[item.id] ?? 0
       if (qty > 0) {
-        const price = toNum(item.price)
+        const price = toNum(item.price_eur)
         pieces += qty
         total += qty * price
         lines.push({ item, qty, lineTotal: qty * price })
@@ -242,9 +212,8 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
   }, [items, cart])
 
   const paidAmount = useMemo(() => {
-    const normalized = paidInput.replace(',', '.').trim()
-    const parsed = Number(normalized)
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0
+    const parsed = toNum(paidInput)
+    return parsed > 0 ? parsed : 0
   }, [paidInput])
 
   const diffAmount = Number((paidAmount - cartSummary.total).toFixed(2))
@@ -259,6 +228,9 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
     const dateStr = ev.event_date ? new Date(ev.event_date).toLocaleDateString('sk-SK') : ''
     return [dateStr, ev.location, ev.title].filter(Boolean).join(' · ')
   }, [customEventTitle, events, selectedEventId])
+
+  const formatItemLabel = (item: MerchItemRow) =>
+    item.variant ? `${item.title} (${item.variant})` : item.title
 
   const updateQty = (item: MerchItemRow, delta: number) => {
     const maxStock = Math.max(0, Math.floor(toNum(item.stock_qty)))
@@ -295,14 +267,14 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
     const effectivePaid = paidAmount > 0 ? paidAmount : cartSummary.total
     const change = Number((effectivePaid - cartSummary.total).toFixed(2))
     const summaryText = cartSummary.lines
-      .map((l) => `${l.item.name} ×${l.qty}`)
+      .map((l) => `${formatItemLabel(l.item)} ×${l.qty}`)
       .join(', ')
 
     try {
       const rpcItems = cartSummary.lines.map((l) => ({
         item_id: l.item.id,
         qty: l.qty,
-        unit_price: toNum(l.item.price),
+        unit_price: toNum(l.item.price_eur),
       }))
 
       const { error: rpcError } = await supabase.rpc('finalize_concert_sale', {
@@ -356,7 +328,6 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
         boxSizing: 'border-box',
       }}
     >
-      {/* Hlavička pokladne */}
       <div
         style={{
           ...CARD_STYLE,
@@ -372,8 +343,7 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
           </div>
           <div style={{ fontSize: '20px', fontWeight: 900 }}>Predaj na koncerte</div>
           <div style={{ fontSize: '12px', color: '#A1A1AA' }}>
-            Kapelná kasa:{' '}
-            <strong style={{ color: '#86EFAC' }}>{formatEur(kasaBalance)}</strong>
+            Kapelná kasa: <strong style={{ color: '#86EFAC' }}>{formatEur(kasaBalance)}</strong>
           </div>
         </div>
 
@@ -479,7 +449,6 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
         </div>
       )}
 
-      {/* Výber koncertu */}
       <div style={CARD_STYLE}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '8px' }}>
           <select
@@ -505,20 +474,14 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
         </div>
       </div>
 
-      {/* Krok 1: Výber merchu */}
+      {/* 1. Vyber merch */}
       <div style={CARD_STYLE}>
         <div style={{ fontSize: '11px', fontWeight: 900, letterSpacing: '0.08em', color: '#FCA5A5' }}>
           1. VYBER MERCH
         </div>
 
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(105px, 1fr))',
-            gap: '8px',
-          }}
-        >
-          {CATEGORIES.map((cat) => {
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(100px, 1fr))', gap: '8px' }}>
+          {CATEGORY_META.map((cat) => {
             const catItems = categorizedItems[cat.id] ?? []
             const stockSum = catItems.reduce((s, i) => s + Math.max(0, Math.floor(toNum(i.stock_qty))), 0)
             const cartSum = catItems.reduce((s, i) => s + (cart[i.id] ?? 0), 0)
@@ -580,7 +543,7 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
               const stock = Math.max(0, Math.floor(toNum(item.stock_qty)))
               const qty = cart[item.id] ?? 0
               const after = Math.max(0, stock - qty)
-              const price = toNum(item.price)
+              const price = toNum(item.price_eur)
 
               return (
                 <div
@@ -597,14 +560,14 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
                   }}
                 >
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontWeight: 800, fontSize: '14.5px' }}>{item.name}</div>
+                    <div style={{ fontWeight: 800, fontSize: '14.5px' }}>
+                      {item.title}
+                      {item.variant ? ` · ${item.variant}` : ''}
+                    </div>
                     <div style={{ fontSize: '12px', color: '#A1A1AA', marginTop: '2px' }}>
                       {formatEur(price)}/ks · sklad: {stock} ks
                       {qty > 0 && (
-                        <span style={{ color: '#FCA5A5', fontWeight: 700 }}>
-                          {' '}
-                          · po odpise: {after} ks
-                        </span>
+                        <span style={{ color: '#FCA5A5', fontWeight: 700 }}> · po odpise: {after} ks</span>
                       )}
                     </div>
                   </div>
@@ -657,7 +620,7 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
         )}
       </div>
 
-      {/* Krok 2: Košík a 3 veľké dlaždice výdavku */}
+      {/* 2. Košík a výdavok */}
       <div style={CARD_STYLE}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div style={{ fontSize: '11px', fontWeight: 900, letterSpacing: '0.08em', color: '#FCA5A5' }}>
@@ -685,11 +648,11 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
                   fontWeight: 700,
                 }}
               >
-                {item.name} × {qty} ({formatEur(lineTotal)})
+                {formatItemLabel(item)} × {qty} ({formatEur(lineTotal)})
                 <button
                   type="button"
                   onClick={() => removeItemFromCart(item.id)}
-                  aria-label={`Odobrať ${item.name}`}
+                  aria-label={`Odobrať ${item.title}`}
                   style={{
                     border: 'none',
                     background: 'none',
@@ -706,13 +669,7 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
           )}
         </div>
 
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(195px, 1fr))',
-            gap: '8px',
-          }}
-        >
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(195px, 1fr))', gap: '8px' }}>
           <div
             style={{
               padding: '12px 14px',
@@ -748,18 +705,11 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
                 value={paidInput}
                 onChange={(e) => setPaidInput(e.target.value)}
                 placeholder="0"
-                style={{
-                  ...INPUT_STYLE,
-                  padding: '8px 10px',
-                  fontSize: '18px',
-                  fontWeight: 900,
-                }}
+                style={{ ...INPUT_STYLE, padding: '8px 10px', fontSize: '18px', fontWeight: 900 }}
               />
               <button
                 type="button"
-                onClick={() =>
-                  setPaidInput(cartSummary.total > 0 ? String(cartSummary.total) : '')
-                }
+                onClick={() => setPaidInput(cartSummary.total > 0 ? String(cartSummary.total) : '')}
                 style={{
                   padding: '0 10px',
                   borderRadius: '10px',
@@ -851,7 +801,7 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
         </div>
       </div>
 
-      {/* Spodný akčný pruh (Krok 3) */}
+      {/* 3. Dokončiť */}
       <div
         style={{
           position: 'sticky',
@@ -873,9 +823,7 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
             3. Dokončiť · {cartSummary.pieces} ks
           </div>
           <div style={{ fontSize: '16px', fontWeight: 900 }}>
-            {isUnderpaid
-              ? `Chýba: ${formatEur(Math.abs(diffAmount))}`
-              : `Vydať: ${formatEur(changeDue)}`}
+            {isUnderpaid ? `Chýba: ${formatEur(Math.abs(diffAmount))}` : `Vydať: ${formatEur(changeDue)}`}
           </div>
         </div>
 
@@ -894,10 +842,7 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
             color: '#FFFFFF',
             fontWeight: 900,
             fontSize: '14.5px',
-            cursor:
-              submitting || cartSummary.pieces === 0 || isUnderpaid
-                ? 'not-allowed'
-                : 'pointer',
+            cursor: submitting || cartSummary.pieces === 0 || isUnderpaid ? 'not-allowed' : 'pointer',
             opacity: submitting || cartSummary.pieces === 0 || isUnderpaid ? 0.45 : 1,
           }}
         >
@@ -906,7 +851,6 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
         </button>
       </div>
 
-      {/* Modál uzávierky */}
       {summaryOpen && (
         <div
           style={{
@@ -970,14 +914,10 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
                     <strong>{row.event_title || 'Koncert'}</strong>
                     <div style={{ fontSize: '11.5px', color: '#A1A1AA' }}>
                       {row.total_pieces ?? 0} ks
-                      {row.created_at
-                        ? ` · ${new Date(row.created_at).toLocaleString('sk-SK')}`
-                        : ''}
+                      {row.created_at ? ` · ${new Date(row.created_at).toLocaleString('sk-SK')}` : ''}
                     </div>
                   </div>
-                  <strong style={{ color: '#86EFAC' }}>
-                    {formatEur(toNum(row.total_amount))}
-                  </strong>
+                  <strong style={{ color: '#86EFAC' }}>{formatEur(toNum(row.total_amount))}</strong>
                 </div>
               ))
             )}
