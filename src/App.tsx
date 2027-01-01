@@ -275,7 +275,17 @@ export function App() {
         </button>
       </header>
 
-      <main style={{ position: 'relative', zIndex: 1, flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+      <main
+        style={{
+          position: 'relative',
+          zIndex: 1,
+          flex: 1,
+          minHeight: 0,
+          overflowY: 'auto',
+          display: 'flex',
+          flexDirection: 'column',
+        }}
+      >
         {activeTab === 'home' && (
           <BandHome
             onNavigate={(tab) => {
