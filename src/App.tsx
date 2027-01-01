@@ -189,7 +189,7 @@ export function App() {
       <div
         style={{
           position: 'relative',
-          height: '100dvh',
+          minHeight: '100dvh',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
@@ -298,11 +298,14 @@ export function App() {
             ? 'NÁJOM'
             : 'KONCERTY & KALENDÁR'
 
+  const isChatTab = activeTab === 'chat'
+
   return (
     <div
       style={{
         position: 'relative',
-        height: '100dvh',
+        minHeight: '100dvh',
+        height: isChatTab ? '100dvh' : 'auto',
         display: 'flex',
         flexDirection: 'column',
         color: '#FFFFFF',
@@ -313,8 +316,9 @@ export function App() {
 
       <header
         style={{
-          position: 'relative',
-          zIndex: 2,
+          position: 'sticky',
+          top: 0,
+          zIndex: 20,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -392,7 +396,16 @@ export function App() {
         </button>
       )}
 
-      <main style={{ position: 'relative', zIndex: 1, flex: 1, minHeight: 0, overflow: 'hidden' }}>
+      <main
+        style={{
+          position: 'relative',
+          zIndex: 1,
+          flex: 1,
+          minHeight: 0,
+          overflow: isChatTab ? 'hidden' : 'visible',
+          paddingBottom: isChatTab ? 0 : '74px',
+        }}
+      >
         {activeTab === 'home' && (
           <BandHome onNavigate={openTab} unreadMessages={unreadMessages} />
         )}
@@ -404,8 +417,11 @@ export function App() {
 
       <nav
         style={{
-          position: 'relative',
-          zIndex: 2,
+          position: 'fixed',
+          left: 0,
+          right: 0,
+          bottom: 0,
+          zIndex: 20,
           display: 'grid',
           gridTemplateColumns: 'repeat(4, 1fr)',
           backgroundColor: 'rgba(20, 20, 23, 0.95)',
