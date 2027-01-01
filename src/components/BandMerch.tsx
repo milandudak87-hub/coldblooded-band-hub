@@ -36,6 +36,16 @@ type ProfileRow = Profile & {
 }
 
 const CATEGORY_LABELS: Record<MerchCategory, string> = {
+  tshirt: 'Tričká',
+  tank: 'Tielka',
+  cd: 'CD',
+  pin: 'Odznaky',
+  pick: 'Brnkátka',
+  keychain: 'Kľúčenky',
+  other: 'Iné',
+}
+
+const CATEGORY_SINGULAR: Record<MerchCategory, string> = {
   tshirt: 'Tričko',
   tank: 'Tielko',
   cd: 'CD',
@@ -43,6 +53,16 @@ const CATEGORY_LABELS: Record<MerchCategory, string> = {
   pick: 'Brnkátko',
   keychain: 'Kľúčenka',
   other: 'Iné',
+}
+
+const CATEGORY_COLORS: Record<MerchCategory, string> = {
+  tshirt: '#EF4444',
+  tank: '#F97316',
+  cd: '#22C55E',
+  pin: '#38BDF8',
+  pick: '#A855F7',
+  keychain: '#EAB308',
+  other: '#94A3B8',
 }
 
 const CARD_BG = 'var(--bg-card, rgba(20, 20, 23, 0.92))'
@@ -145,21 +165,63 @@ export function BandMerch({ currentUserId }: BandMerchProps) {
     return name || 'Člen kapely'
   }
 
+  const categoryStats = useMemo(() => {
+    const map = {} as Record<MerchCategory, { pieces: number; value: number; low: number }>
+    for (const cat of Object.keys(CATEGORY_LABELS) as MerchCategory[]) {
+      map[cat] = { pieces: 0, value: 0, low: 0 }
+    }
+    for (const item of items) {
+      const qty = Number(item.stock_qty) || 0
+      const min = Number(item.min_stock) || 0
+      const price = Number(item.price_eur) || 0
+      const bucket = map[item.category]
+      bucket.pieces += qty
+      bucket.value += qty * price
+      if (qty <= min) bucket.low += 1
+    }
+    return map
+  }, [items])
+
   const summary = useMemo(() => {
     let totalPieces = 0
     let lowCount = 0
     let totalValue = 0
 
-    for (const item of items) {
-      const qty = Number(item.stock_qty) || 0
-      const min = Number(item.min_stock) || 0
-      const price = Number(item.price_eur) || 0
-      totalPieces += qty
-      totalValue += qty * price
-      if (qty <= min) lowCount += 1
+    for (const cat of Object.keys(CATEGORY_LABELS) as MerchCategory[]) {
+      totalPieces += categoryStats[cat].pieces
+      lowCount += categoryStats[cat].low
+      totalValue += categoryStats[cat].value
     }
     return { totalPieces, lowCount, totalValue }
-  }, [items])
+  }, [categoryStats])
+
+  const activeBreakdown = useMemo(() => {
+    if (categoryFilter !== 'all') {
+      const s = categoryStats[categoryFilter]
+      return {
+        label: CATEGORY_LABELS[categoryFilter],
+        value: s.value,
+        pieces: s.pieces,
+        low: s.low,
+        sharePct: summary.totalValue > 0 ? Math.round((s.value / summary.totalValue) * 100) : 0,
+      }
+    }
+    return {
+      label: 'Celý merch',
+      value: summary.totalValue,
+      pieces: summary.totalPieces,
+      low: summary.lowCount,
+      sharePct: 100,
+    }
+  }, [categoryFilter, categoryStats, summary])
+
+  const topValueChips = useMemo(() => {
+    return (Object.keys(CATEGORY_LABELS) as MerchCategory[])
+      .map((cat) => ({ cat, ...categoryStats[cat] }))
+      .filter((entry) => entry.value > 0 || entry.pieces > 0)
+      .sort((a, b) => b.value - a.value)
+      .slice(0, 4)
+  }, [categoryStats])
 
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -170,6 +232,7 @@ export function BandMerch({ currentUserId }: BandMerchProps) {
       return (
         item.title.toLowerCase().includes(q) ||
         item.variant.toLowerCase().includes(q) ||
+        CATEGORY_SINGULAR[item.category].toLowerCase().includes(q) ||
         CATEGORY_LABELS[item.category].toLowerCase().includes(q)
       )
     })
@@ -253,38 +316,200 @@ export function BandMerch({ currentUserId }: BandMerchProps) {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', padding: '16px' }}>
-      {/* Súhrn skladu */}
-      <div
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '16px' }}>
+      {/* 1. Vrchný výber kategórií + kompaktný 2-riadkový grafický prehľad */}
+      <section
         style={{
-          backgroundColor: CARD_BG,
+          background:
+            'linear-gradient(160deg, rgba(127, 29, 29, 0.24) 0%, rgba(20, 20, 23, 0.96) 58%)',
           border: BORDER_STYLE,
           borderRadius: '14px',
-          padding: '14px',
-          display: 'grid',
-          gridTemplateColumns: 'repeat(3, 1fr)',
-          gap: '8px',
+          padding: '12px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '10px',
         }}
       >
-        <div style={{ backgroundColor: ELEVATED_BG, borderRadius: '10px', padding: '10px', border: BORDER_STYLE }}>
-          <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>Kusov spolu</div>
-          <div style={{ fontSize: '20px', fontWeight: 800 }}>{summary.totalPieces}</div>
-        </div>
-        <div style={{ backgroundColor: ELEVATED_BG, borderRadius: '10px', padding: '10px', border: BORDER_STYLE }}>
-          <div style={{ fontSize: '11px', color: '#FCA5A5' }}>Nízky stav</div>
-          <div style={{ fontSize: '20px', fontWeight: 800, color: summary.lowCount > 0 ? '#EF4444' : '#22C55E' }}>
-            {summary.lowCount}
-          </div>
-        </div>
-        <div style={{ backgroundColor: ELEVATED_BG, borderRadius: '10px', padding: '10px', border: BORDER_STYLE }}>
-          <div style={{ fontSize: '11px', color: '#86EFAC' }}>Hodnota</div>
-          <div style={{ fontSize: '16px', fontWeight: 800, color: '#22C55E' }}>
-            {formatEur(summary.totalValue)}
-          </div>
-        </div>
-      </div>
+        <div
+          style={{
+            display: 'flex',
+            gap: '6px',
+            overflowX: 'auto',
+            WebkitOverflowScrolling: 'touch',
+            paddingBottom: '2px',
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setCategoryFilter('all')}
+            style={{
+              flexShrink: 0,
+              padding: '6px 11px',
+              borderRadius: '999px',
+              border: categoryFilter === 'all' ? '1px solid rgba(239,68,68,0.75)' : BORDER_STYLE,
+              backgroundColor: categoryFilter === 'all' ? 'rgba(220,38,38,0.3)' : ELEVATED_BG,
+              color: '#fff',
+              fontSize: '12px',
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            Všetko · {summary.totalPieces}
+          </button>
 
-      {/* Pridanie položky */}
+          {(Object.keys(CATEGORY_LABELS) as MerchCategory[]).map((cat) => {
+            const active = categoryFilter === cat
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setCategoryFilter(cat)}
+                style={{
+                  flexShrink: 0,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  padding: '6px 11px',
+                  borderRadius: '999px',
+                  border: active ? '1px solid rgba(239,68,68,0.75)' : BORDER_STYLE,
+                  backgroundColor: active ? 'rgba(220,38,38,0.3)' : ELEVATED_BG,
+                  color: '#fff',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                <span
+                  style={{
+                    width: '7px',
+                    height: '7px',
+                    borderRadius: '999px',
+                    backgroundColor: CATEGORY_COLORS[cat],
+                    flexShrink: 0,
+                  }}
+                />
+                {CATEGORY_LABELS[cat]} · {categoryStats[cat].pieces}
+              </button>
+            )
+          })}
+
+          <button
+            type="button"
+            onClick={() => setOnlyLowStock((v) => !v)}
+            style={{
+              flexShrink: 0,
+              padding: '6px 11px',
+              borderRadius: '999px',
+              border: '1px solid rgba(239,68,68,0.45)',
+              backgroundColor: onlyLowStock ? 'rgba(239,68,68,0.28)' : ELEVATED_BG,
+              color: '#FCA5A5',
+              fontSize: '12px',
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            Nízky · {summary.lowCount}
+          </button>
+        </div>
+
+        {/* Max. 2 riadky na mobile */}
+        <div
+          style={{
+            backgroundColor: ELEVATED_BG,
+            border: BORDER_STYLE,
+            borderRadius: '11px',
+            padding: '9px 11px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '6px',
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'baseline',
+              justifyContent: 'space-between',
+              gap: '8px',
+              flexWrap: 'wrap',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: '7px', minWidth: 0 }}>
+              <span style={{ fontSize: '11px', color: '#86EFAC', fontWeight: 700, whiteSpace: 'nowrap' }}>
+                {activeBreakdown.label}
+              </span>
+              <span style={{ fontSize: '18px', fontWeight: 900, color: '#22C55E', whiteSpace: 'nowrap' }}>
+                {formatEur(activeBreakdown.value)}
+              </span>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '11.5px', whiteSpace: 'nowrap' }}>
+              <span style={{ color: '#E4E4E7', fontWeight: 700 }}>{activeBreakdown.pieces} ks</span>
+              {categoryFilter !== 'all' && (
+                <span style={{ color: 'var(--text-secondary)' }}>
+                  {activeBreakdown.sharePct}% z {formatEur(summary.totalValue)}
+                </span>
+              )}
+              <span style={{ color: activeBreakdown.low > 0 ? '#FCA5A5' : '#86EFAC', fontWeight: 700 }}>
+                {activeBreakdown.low} nízky
+              </span>
+            </div>
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              overflowX: 'auto',
+              fontSize: '11px',
+              color: 'var(--text-secondary)',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {summary.totalValue > 0 && (
+              <div
+                aria-hidden="true"
+                style={{
+                  display: 'flex',
+                  width: '68px',
+                  height: '6px',
+                  borderRadius: '999px',
+                  overflow: 'hidden',
+                  backgroundColor: 'rgba(255,255,255,0.08)',
+                  flexShrink: 0,
+                }}
+              >
+                {(Object.keys(CATEGORY_LABELS) as MerchCategory[]).map((cat) => {
+                  const pct = (categoryStats[cat].value / summary.totalValue) * 100
+                  if (pct <= 0) return null
+                  return (
+                    <span
+                      key={cat}
+                      style={{
+                        width: `${pct}%`,
+                        backgroundColor: CATEGORY_COLORS[cat],
+                      }}
+                    />
+                  )
+                })}
+              </div>
+            )}
+            {topValueChips.length > 0 ? (
+              topValueChips.map((chip, idx) => (
+                <span key={chip.cat} style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                  {idx > 0 && <span style={{ opacity: 0.4 }}>·</span>}
+                  <strong style={{ color: '#E4E4E7', fontWeight: 700 }}>{CATEGORY_LABELS[chip.cat]}:</strong>
+                  <span style={{ color: '#86EFAC' }}>{formatEur(chip.value)}</span>
+                </span>
+              ))
+            ) : (
+              <span>Zatiaľ žiadne kusy na sklade</span>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* 2. Pridanie položky */}
       <form
         onSubmit={handleCreate}
         style={{
@@ -320,15 +545,15 @@ export function BandMerch({ currentUserId }: BandMerchProps) {
               onChange={(e) => setCategory(e.target.value as MerchCategory)}
               style={FIELD_STYLE}
             >
-              {Object.entries(CATEGORY_LABELS).map(([k, v]) => (
+              {(Object.keys(CATEGORY_LABELS) as MerchCategory[]).map((k) => (
                 <option key={k} value={k}>
-                  {v}
+                  {CATEGORY_SINGULAR[k]}
                 </option>
               ))}
             </select>
           </div>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(115px, 1fr))', gap: '8px' }}>
           <div>
             <label htmlFor="merch-variant" style={LABEL_STYLE}>Veľkosť / verzia</label>
             <input
@@ -381,54 +606,31 @@ export function BandMerch({ currentUserId }: BandMerchProps) {
         </button>
       </form>
 
-      {/* Filtre */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-        <div style={{ position: 'relative' }}>
-          <Search size={15} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-secondary)' }} />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Hľadať tričko, CD, veľkosť..."
-            style={{ width: '100%', boxSizing: 'border-box', backgroundColor: ELEVATED_BG, border: BORDER_STYLE, borderRadius: '10px', padding: '9px 12px 9px 34px', color: '#fff' }}
-          />
-        </div>
-        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            onClick={() => setCategoryFilter('all')}
-            style={{ padding: '5px 10px', borderRadius: '999px', border: BORDER_STYLE, backgroundColor: categoryFilter === 'all' ? 'rgba(255,255,255,0.18)' : ELEVATED_BG, color: '#fff', fontSize: '12px', fontWeight: 700 }}
-          >
-            Všetko
-          </button>
-          {(Object.keys(CATEGORY_LABELS) as MerchCategory[]).map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setCategoryFilter(cat)}
-              style={{ padding: '5px 10px', borderRadius: '999px', border: BORDER_STYLE, backgroundColor: categoryFilter === cat ? 'rgba(255,255,255,0.18)' : ELEVATED_BG, color: '#fff', fontSize: '12px', fontWeight: 700 }}
-            >
-              {CATEGORY_LABELS[cat]}
-            </button>
-          ))}
-          <button
-            type="button"
-            onClick={() => setOnlyLowStock((v) => !v)}
-            style={{ padding: '5px 10px', borderRadius: '999px', border: '1px solid rgba(239,68,68,0.45)', backgroundColor: onlyLowStock ? 'rgba(239,68,68,0.25)' : ELEVATED_BG, color: '#FCA5A5', fontSize: '12px', fontWeight: 700 }}
-          >
-            Len nízky stav
-          </button>
-        </div>
+      {/* 3. Vyhľadávanie a jednotlivé položky */}
+      <div style={{ position: 'relative' }}>
+        <Search size={15} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-secondary)' }} />
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Hľadať tričko, CD, veľkosť..."
+          style={{ width: '100%', boxSizing: 'border-box', backgroundColor: ELEVATED_BG, border: BORDER_STYLE, borderRadius: '10px', padding: '9px 12px 9px 34px', color: '#fff' }}
+        />
       </div>
 
       {error && <div style={{ color: '#FCA5A5', fontSize: '13px' }}>{error}</div>}
 
-      {/* Položky */}
       {loading ? (
         <div style={{ color: 'var(--text-secondary)' }}>Načítavam sklad...</div>
+      ) : filteredItems.length === 0 ? (
+        <div style={{ color: 'var(--text-secondary)', fontSize: '13px', padding: '8px 2px' }}>
+          Žiadne položky pre zvolený filter.
+        </div>
       ) : (
         filteredItems.map((item) => {
           const isLow = item.stock_qty <= item.min_stock
           const isConfirming = confirmDeleteId === item.id
+          const unitPrice = Number(item.price_eur) || 0
+          const rowTotal = unitPrice * (Number(item.stock_qty) || 0)
 
           return (
             <div
@@ -436,7 +638,7 @@ export function BandMerch({ currentUserId }: BandMerchProps) {
               style={{
                 backgroundColor: CARD_BG,
                 border: `1px solid ${isLow ? 'rgba(239,68,68,0.42)' : 'rgba(255,255,255,0.14)'}`,
-                borderLeft: `4px solid ${isLow ? '#EF4444' : '#22C55E'}`,
+                borderLeft: `4px solid ${isLow ? '#EF4444' : CATEGORY_COLORS[item.category]}`,
                 borderRadius: '12px',
                 padding: '12px 14px',
                 display: 'flex',
@@ -459,8 +661,11 @@ export function BandMerch({ currentUserId }: BandMerchProps) {
                     </span>
                   )}
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '6px', fontSize: '12px', color: 'var(--text-secondary)' }}>
-                  <span>{CATEGORY_LABELS[item.category]} · {formatEur(Number(item.price_eur) || 0)}</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginTop: '6px', fontSize: '12px', color: 'var(--text-secondary)' }}>
+                  <span>
+                    {CATEGORY_SINGULAR[item.category]} · {formatEur(unitPrice)}/ks · spolu{' '}
+                    <strong style={{ color: '#86EFAC' }}>{formatEur(rowTotal)}</strong>
+                  </span>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#FDE68A', fontWeight: 700 }}>
                     <User size={11} /> {getAuthor(item.updated_by)}
                   </span>
