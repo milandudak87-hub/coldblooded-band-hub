@@ -21,6 +21,7 @@ interface BandHomeProps {
 }
 
 type EventKind = 'gig' | 'rehearsal' | 'studio' | 'other'
+type EventType = 'concert' | 'rehearsal' | 'studio' | 'other'
 
 interface BandEvent {
   id: string
@@ -72,6 +73,13 @@ const KIND_COLORS: Record<EventKind, { bg: string; border: string; dot: string }
     border: 'rgba(34, 197, 94, 0.48)',
     dot: '#22C55E',
   },
+}
+
+function mapTypeToKind(type: string): EventKind {
+  if (type === 'concert' || type === 'gig') return 'gig'
+  if (type === 'rehearsal') return 'rehearsal'
+  if (type === 'studio') return 'studio'
+  return 'other'
 }
 
 function formatEur(value: number): string {
@@ -147,21 +155,15 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
     const monthEnd = new Date(viewYear, viewMonth + 1, 0, 23, 59, 59, 999).toISOString()
 
     const loadSummary = async () => {
-      const [{ data: txRows }, { data: nextRows }, { data: calRows }, { data: merchRows }] =
+      const nowIso = new Date().toISOString()
+
+      const [{ data: txRows }, { data: evRows, error: evErr }, { data: merchRows }] =
         await Promise.all([
           supabase.from('band_transactions').select('type, amount'),
           supabase
-            .from('band_events')
-            .select('id, kind, title, starts_at, location')
-            .gte('starts_at', new Date().toISOString())
-            .order('starts_at', { ascending: true })
-            .limit(1),
-          supabase
-            .from('band_events')
-            .select('id, kind, title, starts_at, location')
-            .gte('starts_at', monthStart)
-            .lte('starts_at', monthEnd)
-            .order('starts_at', { ascending: true }),
+            .from('events')
+            .select('id, type, title, event_date, location')
+            .order('event_date', { ascending: true }),
           supabase.from('merch_items').select('stock_qty, min_stock'),
         ])
 
@@ -189,8 +191,38 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
         setMerchLowCount(low)
       }
 
-      setNextEvent(nextRows && nextRows.length > 0 ? (nextRows[0] as BandEvent) : null)
-      setMonthEvents((calRows as BandEvent[]) ?? [])
+      let normalizedEvents: BandEvent[] = []
+
+      if (!evErr && evRows) {
+        normalizedEvents = (
+          evRows as Array<{
+            id: string
+            type: EventType | string
+            title: string
+            event_date: string
+            location: string | null
+          }>
+        ).map((r) => ({
+          id: r.id,
+          kind: mapTypeToKind(r.type),
+          title: r.title,
+          starts_at: r.event_date,
+          location: r.location,
+        }))
+      } else {
+        const { data: legacyRows } = await supabase
+          .from('band_events')
+          .select('id, kind, title, starts_at, location')
+          .order('starts_at', { ascending: true })
+        if (!active) return
+        normalizedEvents = (legacyRows as BandEvent[]) ?? []
+      }
+
+      const upcoming = normalizedEvents.filter((ev) => ev.starts_at >= nowIso)
+      setNextEvent(upcoming[0] ?? null)
+      setMonthEvents(
+        normalizedEvents.filter((ev) => ev.starts_at >= monthStart && ev.starts_at <= monthEnd),
+      )
     }
 
     void loadSummary()
@@ -200,6 +232,11 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'band_transactions' },
+        () => void loadSummary(),
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'events' },
         () => void loadSummary(),
       )
       .on(
