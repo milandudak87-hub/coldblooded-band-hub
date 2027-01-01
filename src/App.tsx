@@ -44,7 +44,10 @@ interface ErrorBoundaryState {
   error: Error | null
 }
 
-class TabErrorBoundary extends Component<{ children: ReactNode; resetKey: string }, ErrorBoundaryState> {
+class TabErrorBoundary extends Component<
+  { children: ReactNode; resetKey: string },
+  ErrorBoundaryState
+> {
   state: ErrorBoundaryState = { error: null }
 
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
