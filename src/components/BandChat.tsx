@@ -141,10 +141,6 @@ function resolveMemberProfile(msg: ChatMessage, isMe: boolean): MemberProfile {
   }
 }
 
-function resolveShortNameByUserId(userId: string): string {
-  return MEMBER_PROFILES_BY_ID[userId]?.shortName ?? `Člen (${userId.slice(0, 4)})`
-}
-
 function formatTime(iso: string): string {
   return new Date(iso).toLocaleTimeString('sk-SK', {
     hour: '2-digit',
@@ -298,6 +294,17 @@ export function BandChat({ currentUserId }: BandChatProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const markedReadIdsRef = useRef<Set<string>>(new Set())
 
+  const resolveShortNameByUserId = (userId: string): string => {
+    if (MEMBER_PROFILES_BY_ID[userId]) {
+      return MEMBER_PROFILES_BY_ID[userId].shortName
+    }
+    const msgWithUser = messages.find((m) => m.user_id === userId)
+    if (msgWithUser) {
+      return resolveMemberProfile(msgWithUser, userId === currentUserId).shortName
+    }
+    return `Člen (${userId.slice(0, 4)})`
+  }
+
   useEffect(() => {
     let active = true
 
@@ -342,10 +349,14 @@ export function BandChat({ currentUserId }: BandChatProps) {
         .select('message_id, user_id, seen_at')
         .in('message_id', ids)
 
-      if (!active || readsRes.error || !readsRes.data) return
+      if (!active) return
+      if (readsRes.error) {
+        setErrorText(`Nepodarilo sa načítať prečítania: ${readsRes.error.message}`)
+        return
+      }
 
       const grouped: Record<string, MessageReadRow[]> = {}
-      for (const row of readsRes.data as MessageReadRow[]) {
+      for (const row of (readsRes.data ?? []) as MessageReadRow[]) {
         if (!grouped[row.message_id]) grouped[row.message_id] = []
         grouped[row.message_id].push(row)
         if (row.user_id === currentUserId) {
@@ -414,35 +425,59 @@ export function BandChat({ currentUserId }: BandChatProps) {
   }, [messages.length])
 
   useEffect(() => {
-    if (document.hidden || messages.length === 0) return
+    const markVisibleAsRead = () => {
+      if (document.hidden || messages.length === 0) return
 
-    const unreadIds = messages
-      .filter((m) => m.user_id !== currentUserId && !markedReadIdsRef.current.has(m.id))
-      .map((m) => m.id)
+      const unreadIds = messages
+        .filter((m) => m.user_id !== currentUserId && !markedReadIdsRef.current.has(m.id))
+        .map((m) => m.id)
 
-    if (unreadIds.length === 0) return
+      if (unreadIds.length === 0) return
 
-    const nowIso = new Date().toISOString()
-    unreadIds.forEach((id) => markedReadIdsRef.current.add(id))
+      const nowIso = new Date().toISOString()
+      unreadIds.forEach((id) => markedReadIdsRef.current.add(id))
 
-    setReadsByMessage((prev) => {
-      const next = { ...prev }
-      for (const id of unreadIds) {
-        const list = next[id] ?? []
-        if (!list.some((r) => r.user_id === currentUserId)) {
-          next[id] = [...list, { message_id: id, user_id: currentUserId, seen_at: nowIso }]
+      setReadsByMessage((prev) => {
+        const next = { ...prev }
+        for (const id of unreadIds) {
+          const list = next[id] ?? []
+          if (!list.some((r) => r.user_id === currentUserId)) {
+            next[id] = [...list, { message_id: id, user_id: currentUserId, seen_at: nowIso }]
+          }
         }
-      }
-      return next
-    })
+        return next
+      })
 
-    const rows = unreadIds.map((message_id) => ({
-      message_id,
-      user_id: currentUserId,
-      seen_at: nowIso,
-    }))
+      const rows = unreadIds.map((message_id) => ({
+        message_id,
+        user_id: currentUserId,
+        seen_at: nowIso,
+      }))
 
-    void supabase.from('message_reads').upsert(rows, { onConflict: 'message_id,user_id' })
+      void supabase
+        .from('message_reads')
+        .upsert(rows, { onConflict: 'message_id,user_id' })
+        .then(({ error }) => {
+          if (error) {
+            unreadIds.forEach((id) => markedReadIdsRef.current.delete(id))
+            setErrorText(`Nepodarilo sa uložiť prečítanie: ${error.message}`)
+          }
+        })
+    }
+
+    markVisibleAsRead()
+
+    const onVisibility = () => {
+      if (!document.hidden) markVisibleAsRead()
+    }
+
+    window.addEventListener('focus', markVisibleAsRead)
+    document.addEventListener('visibilitychange', onVisibility)
+
+    return () => {
+      window.removeEventListener('focus', markVisibleAsRead)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
   }, [messages, currentUserId])
 
   const handleEnablePush = async () => {
