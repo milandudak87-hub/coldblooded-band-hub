@@ -1,633 +1,874 @@
 import { useEffect, useRef, useState } from 'react'
-import { Home, MessageSquare, Wallet, Calendar, LogOut, Mail, Lock } from 'lucide-react'
-import { supabase } from './lib/supabase'
-import { BandHome, type AppTab as HomeTab } from './components/BandHome'
-import { BandChat } from './components/BandChat'
-import { BandFinances } from './components/BandFinances'
-import { BandEvents } from './components/BandEvents'
-import { BandRent } from './components/BandRent'
+import { Send, Paperclip, X, FileText, Download, Music, Eye, Bell, BellRing } from 'lucide-react'
+import { supabase } from '../lib/supabase'
+import { subscribeBandPush } from '../lib/pushNotifications'
+import {
+  uploadChatAttachment,
+  getAttachmentSignedUrl,
+  formatFileSize,
+} from '../lib/chatAttachments'
 
-export type AppTab = HomeTab | 'rent'
+interface BandChatProps {
+  currentUserId: string
+}
 
-const BAND_BG_LOGO_URL =
-  'https://www.coldblooded.sk/user/documents/upload/IMG_20260517_202059.png'
-
-interface IncomingToast {
+interface ChatMessage {
   id: string
-  body: string
+  user_id: string
+  body: string | null
+  created_at: string
+  sender_email?: string | null
+  sender_name?: string | null
+  attachment_path?: string | null
+  attachment_name?: string | null
+  attachment_type?: string | null
+  attachment_size?: number | null
 }
 
-interface RealtimeMessagePayload {
-  new: {
-    id?: string
-    user_id?: string
-    body?: string | null
-    attachment_name?: string | null
+interface MessageReadRow {
+  message_id: string
+  user_id: string
+  seen_at: string
+}
+
+interface MemberProfile {
+  name: string
+  shortName: string
+  nameColor: string
+  bubbleBg: string
+  border: string
+}
+
+const MEMBER_PROFILES_BY_ID: Record<string, MemberProfile> = {
+  'ef147703-7091-4d10-91db-36f7d837e4e6': {
+    name: 'Miňo (gitara)',
+    shortName: 'Miňo',
+    nameColor: '#FB7185',
+    bubbleBg: 'rgba(159, 18, 57, 0.36)',
+    border: 'rgba(244, 63, 94, 0.55)',
+  },
+  '20e8627b-e9a0-4115-8610-de04651cc1a3': {
+    name: 'Michal (gitara)',
+    shortName: 'Michal',
+    nameColor: '#38BDF8',
+    bubbleBg: 'rgba(14, 116, 144, 0.34)',
+    border: 'rgba(56, 189, 248, 0.45)',
+  },
+  'fa16a922-9aca-4c4f-948b-67827c9100b9': {
+    name: 'Miško (bicie)',
+    shortName: 'Miško',
+    nameColor: '#F59E0B',
+    bubbleBg: 'rgba(146, 64, 14, 0.34)',
+    border: 'rgba(245, 158, 11, 0.45)',
+  },
+}
+
+const MEMBER_PROFILES_BY_EMAIL: Record<string, MemberProfile> = {
+  milandudak87: MEMBER_PROFILES_BY_ID['ef147703-7091-4d10-91db-36f7d837e4e6'],
+  'michal.ducky': MEMBER_PROFILES_BY_ID['20e8627b-e9a0-4115-8610-de04651cc1a3'],
+  maslakmichal3481: MEMBER_PROFILES_BY_ID['fa16a922-9aca-4c4f-948b-67827c9100b9'],
+}
+
+const MEMBER_PALETTE: MemberProfile[] = [
+  {
+    name: 'Člen kapely',
+    shortName: 'Člen',
+    nameColor: '#A855F7',
+    bubbleBg: 'rgba(88, 28, 135, 0.34)',
+    border: 'rgba(168, 85, 247, 0.45)',
+  },
+  {
+    name: 'Člen kapely',
+    shortName: 'Člen',
+    nameColor: '#22C55E',
+    bubbleBg: 'rgba(20, 83, 45, 0.34)',
+    border: 'rgba(34, 197, 94, 0.45)',
+  },
+  {
+    name: 'Člen kapely',
+    shortName: 'Člen',
+    nameColor: '#EC4899',
+    bubbleBg: 'rgba(131, 24, 67, 0.34)',
+    border: 'rgba(236, 72, 153, 0.45)',
+  },
+]
+
+function hashUserId(userId: string): number {
+  let hash = 0
+  for (let i = 0; i < userId.length; i += 1) {
+    hash = (hash * 31 + userId.charCodeAt(i)) >>> 0
+  }
+  return hash
+}
+
+function getEmailPrefix(email?: string | null): string {
+  return (email ?? '').split('@')[0]?.trim().toLowerCase() ?? ''
+}
+
+function resolveMemberProfile(msg: ChatMessage, isMe: boolean): MemberProfile {
+  if (MEMBER_PROFILES_BY_ID[msg.user_id]) {
+    return MEMBER_PROFILES_BY_ID[msg.user_id]
+  }
+
+  const emailPrefix = getEmailPrefix(msg.sender_email)
+  if (emailPrefix && MEMBER_PROFILES_BY_EMAIL[emailPrefix]) {
+    return MEMBER_PROFILES_BY_EMAIL[emailPrefix]
+  }
+
+  const fallbackPalette = MEMBER_PALETTE[hashUserId(msg.user_id) % MEMBER_PALETTE.length]
+  const name =
+    msg.sender_name?.trim() ||
+    emailPrefix ||
+    (isMe ? 'Miňo (gitara)' : 'Člen kapely')
+  const shortName = name.split(' ')[0] || 'Člen'
+
+  if (isMe) {
+    return {
+      name,
+      shortName,
+      nameColor: '#FB7185',
+      bubbleBg: 'rgba(159, 18, 57, 0.36)',
+      border: 'rgba(244, 63, 94, 0.55)',
+    }
+  }
+
+  return {
+    name,
+    shortName,
+    nameColor: fallbackPalette.nameColor,
+    bubbleBg: fallbackPalette.bubbleBg,
+    border: fallbackPalette.border,
   }
 }
 
-function playMessageBeep() {
-  try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
-    if (!AudioCtx) return
-    const ctx = new AudioCtx()
-    const osc = ctx.createOscillator()
-    const gain = ctx.createGain()
-    osc.type = 'sine'
-    osc.frequency.value = 740
-    gain.gain.value = 0.06
-    osc.connect(gain)
-    gain.connect(ctx.destination)
-    osc.start()
-    osc.stop(ctx.currentTime + 0.12)
-  } catch {
-    // ignoruj ak prehliadač blokuje audio
-  }
+function formatTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString('sk-SK', {
+    hour: '2-digit',
+    minute: '2-digit',
+  })
 }
 
-function BrandBackground() {
-  return (
-    <div
-      aria-hidden="true"
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 0,
-        pointerEvents: 'none',
-        backgroundColor: '#0A0A0C',
-      }}
-    >
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          backgroundImage: `url("${BAND_BG_LOGO_URL}")`,
-          backgroundSize: 'min(92vw, 560px) auto',
-          backgroundPosition: 'center 58%',
-          backgroundRepeat: 'no-repeat',
-          opacity: 0.52,
-          filter: 'contrast(1.25) saturate(1.2)',
-          WebkitMaskImage:
-            'radial-gradient(ellipse 78% 58% at 50% 58%, #000 45%, transparent 96%)',
-          maskImage:
-            'radial-gradient(ellipse 78% 58% at 50% 58%, #000 45%, transparent 96%)',
-        }}
-      />
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          background:
-            'linear-gradient(180deg, rgba(10,10,12,0.72) 0%, rgba(10,10,12,0.22) 55%, rgba(10,10,12,0.82) 100%)',
-        }}
-      />
-    </div>
-  )
-}
+function AttachmentView({ msg }: { msg: ChatMessage }) {
+  const [url, setUrl] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
 
-export function App() {
-  const [userId, setUserId] = useState<string | null>(null)
-  const [authLoading, setAuthLoading] = useState(true)
-  const [activeTab, setActiveTab] = useState<AppTab>('home')
-  const [unreadMessages, setUnreadMessages] = useState(0)
-  const [toast, setToast] = useState<IncomingToast | null>(null)
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [authError, setAuthError] = useState<string | null>(null)
-  const [signingIn, setSigningIn] = useState(false)
-
-  const activeTabRef = useRef<AppTab>('home')
-  activeTabRef.current = activeTab
-
+  const path = msg.attachment_path
   useEffect(() => {
+    if (!path) return
     let active = true
+    setLoading(true)
 
-    supabase.auth.getSession().then(({ data }) => {
+    void getAttachmentSignedUrl(path).then((signed) => {
       if (!active) return
-      setUserId(data.session?.user?.id ?? null)
-      setAuthLoading(false)
-    })
-
-    const { data: subscription } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!active) return
-      setUserId(session?.user?.id ?? null)
-      setAuthLoading(false)
+      setUrl(signed)
+      setLoading(false)
     })
 
     return () => {
       active = false
-      subscription.subscription.unsubscribe()
     }
-  }, [])
+  }, [path])
+
+  if (!path) return null
+
+  const mime = (msg.attachment_type ?? '').toLowerCase()
+  const name = msg.attachment_name ?? 'príloha'
+  const sizeLabel = formatFileSize(msg.attachment_size)
+
+  if (loading && !url) {
+    return (
+      <div style={{ marginTop: '6px', fontSize: '12px', color: 'rgba(255,255,255,0.7)' }}>
+        Načítavam prílohu...
+      </div>
+    )
+  }
+
+  if (!url) {
+    return (
+      <div style={{ marginTop: '6px', fontSize: '12px', color: '#FCA5A5' }}>
+        Prílohu {name} sa nepodarilo načítať.
+      </div>
+    )
+  }
+
+  if (mime.startsWith('image/')) {
+    return (
+      <a
+        href={url}
+        target="_blank"
+        rel="noreferrer"
+        style={{ display: 'block', marginTop: '6px' }}
+      >
+        <img
+          src={url}
+          alt={name}
+          loading="lazy"
+          style={{
+            maxWidth: '100%',
+            maxHeight: '280px',
+            borderRadius: '10px',
+            display: 'block',
+            objectFit: 'cover',
+            border: '1px solid rgba(255,255,255,0.16)',
+          }}
+        />
+      </a>
+    )
+  }
+
+  if (mime.startsWith('audio/')) {
+    return (
+      <div
+        style={{
+          marginTop: '6px',
+          padding: '8px',
+          borderRadius: '10px',
+          backgroundColor: 'rgba(0, 0, 0, 0.28)',
+          border: '1px solid rgba(255,255,255,0.14)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '6px',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px' }}>
+          <Music size={14} />
+          <span style={{ fontWeight: 600, wordBreak: 'break-all' }}>{name}</span>
+          {sizeLabel && (
+            <span style={{ color: 'rgba(255,255,255,0.6)', flexShrink: 0 }}>({sizeLabel})</span>
+          )}
+        </div>
+        <audio controls src={url} preload="metadata" style={{ width: '100%', height: '34px' }} />
+      </div>
+    )
+  }
+
+  return (
+    <a
+      href={url}
+      download={name}
+      target="_blank"
+      rel="noreferrer"
+      style={{
+        marginTop: '6px',
+        padding: '8px 10px',
+        borderRadius: '10px',
+        backgroundColor: 'rgba(0, 0, 0, 0.28)',
+        border: '1px solid rgba(255,255,255,0.16)',
+        color: '#FFFFFF',
+        textDecoration: 'none',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: '10px',
+        fontSize: '12px',
+      }}
+    >
+      <span style={{ display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0 }}>
+        <FileText size={15} style={{ flexShrink: 0 }} />
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {name}
+        </span>
+      </span>
+      <span style={{ display: 'flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
+        {sizeLabel && <span style={{ color: 'rgba(255,255,255,0.65)' }}>{sizeLabel}</span>}
+        <Download size={14} />
+      </span>
+    </a>
+  )
+}
+
+export function BandChat({ currentUserId }: BandChatProps) {
+  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [readsByMessage, setReadsByMessage] = useState<Record<string, MessageReadRow[]>>({})
+  const [expandedMessageId, setExpandedMessageId] = useState<string | null>(null)
+  const [draft, setDraft] = useState('')
+  const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [sending, setSending] = useState(false)
+  const [errorText, setErrorText] = useState<string | null>(null)
+  const [pushEnabled, setPushEnabled] = useState<boolean>(
+    typeof Notification !== 'undefined' && Notification.permission === 'granted'
+  )
+  const [pushBusy, setPushBusy] = useState(false)
+  const [pushInfo, setPushInfo] = useState<string | null>(null)
+  const bottomRef = useRef<HTMLDivElement | null>(null)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const markedReadIdsRef = useRef<Set<string>>(new Set())
+
+  const resolveShortNameByUserId = (userId: string): string => {
+    if (MEMBER_PROFILES_BY_ID[userId]) {
+      return MEMBER_PROFILES_BY_ID[userId].shortName
+    }
+    const msgWithUser = messages.find((m) => m.user_id === userId)
+    if (msgWithUser) {
+      return resolveMemberProfile(msgWithUser, userId === currentUserId).shortName
+    }
+    return `Člen (${userId.slice(0, 4)})`
+  }
 
   useEffect(() => {
-    if (!userId) return
+    let active = true
 
-    const channel = supabase
-      .channel('band-hub-messenger-alerts')
+    const loadMessagesAndReads = async () => {
+      setErrorText(null)
+
+      const primary = await supabase
+        .from('messages')
+        .select(
+          'id, user_id, body, created_at, sender_email, sender_name, attachment_path, attachment_name, attachment_type, attachment_size'
+        )
+        .order('created_at', { ascending: true })
+        .limit(120)
+
+      if (!active) return
+
+      let loadedMessages: ChatMessage[] = []
+      if (!primary.error && primary.data) {
+        loadedMessages = primary.data as ChatMessage[]
+      } else {
+        const fallback = await supabase
+          .from('messages')
+          .select('*')
+          .order('created_at', { ascending: true })
+          .limit(120)
+
+        if (!active) return
+        if (fallback.error) {
+          setErrorText(fallback.error.message)
+          return
+        }
+        loadedMessages = (fallback.data ?? []) as ChatMessage[]
+      }
+
+      setMessages(loadedMessages)
+
+      const ids = loadedMessages.map((m) => m.id)
+      if (ids.length === 0) return
+
+      const readsRes = await supabase
+        .from('message_reads')
+        .select('message_id, user_id, seen_at')
+        .in('message_id', ids)
+
+      if (!active) return
+      if (readsRes.error) {
+        setErrorText(`Nepodarilo sa načítať prečítania: ${readsRes.error.message}`)
+        return
+      }
+
+      const grouped: Record<string, MessageReadRow[]> = {}
+      for (const row of (readsRes.data ?? []) as MessageReadRow[]) {
+        if (!grouped[row.message_id]) grouped[row.message_id] = []
+        grouped[row.message_id].push(row)
+        if (row.user_id === currentUserId) {
+          markedReadIdsRef.current.add(row.message_id)
+        }
+      }
+      setReadsByMessage(grouped)
+    }
+
+    void loadMessagesAndReads()
+
+    const msgChannel = supabase
+      .channel('band-hub-chat-stream')
       .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'messages' },
-        (payload: RealtimeMessagePayload) => {
-          const msg = payload.new
-          if (!msg || msg.user_id === userId) return
+        'postgres_changes' as never,
+        { event: 'INSERT', schema: 'public', table: 'messages' } as never,
+        (rawPayload: unknown) => {
+          const payload = rawPayload as { new?: ChatMessage }
+          const nextMsg = payload.new
+          if (!nextMsg?.id) return
+          setMessages((prev) => {
+            if (prev.some((m) => m.id === nextMsg.id)) return prev
+            return [...prev, nextMsg]
+          })
+        }
+      )
+      .subscribe()
 
-          if (activeTabRef.current !== 'chat' || document.hidden) {
-            const label =
-              msg.body?.trim() ||
-              (msg.attachment_name ? `Príloha: ${msg.attachment_name}` : 'Nová správa v chate kapely')
+    const applyReadPayload = (rawPayload: unknown) => {
+      const payload = rawPayload as { new?: MessageReadRow }
+      const row = payload.new
+      if (!row?.message_id || !row?.user_id) return
+      setReadsByMessage((prev) => {
+        const current = prev[row.message_id] ?? []
+        const filtered = current.filter((r) => r.user_id !== row.user_id)
+        return {
+          ...prev,
+          [row.message_id]: [...filtered, row],
+        }
+      })
+    }
 
-            setUnreadMessages((n) => n + 1)
-            setToast({
-              id: msg.id ?? String(Date.now()),
-              body: label,
-            })
-            playMessageBeep()
-          }
-        },
+    const readsChannel = supabase
+      .channel('band-hub-chat-reads')
+      .on(
+        'postgres_changes' as never,
+        { event: 'INSERT', schema: 'public', table: 'message_reads' } as never,
+        applyReadPayload
+      )
+      .on(
+        'postgres_changes' as never,
+        { event: 'UPDATE', schema: 'public', table: 'message_reads' } as never,
+        applyReadPayload
       )
       .subscribe()
 
     return () => {
-      void supabase.removeChannel(channel)
+      active = false
+      void supabase.removeChannel(msgChannel)
+      void supabase.removeChannel(readsChannel)
     }
-  }, [userId])
+  }, [currentUserId])
 
   useEffect(() => {
-    if (!toast) return
-    const timer = window.setTimeout(() => setToast(null), 4500)
-    return () => window.clearTimeout(timer)
-  }, [toast])
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [messages.length])
 
-  const openTab = (tab: AppTab) => {
-    setActiveTab(tab)
-    if (tab === 'chat') {
-      setUnreadMessages(0)
-      setToast(null)
+  useEffect(() => {
+    const markVisibleAsRead = () => {
+      if (document.hidden || messages.length === 0) return
+
+      const unreadIds = messages
+        .filter((m) => m.user_id !== currentUserId && !markedReadIdsRef.current.has(m.id))
+        .map((m) => m.id)
+
+      if (unreadIds.length === 0) return
+
+      const nowIso = new Date().toISOString()
+      unreadIds.forEach((id) => markedReadIdsRef.current.add(id))
+
+      setReadsByMessage((prev) => {
+        const next = { ...prev }
+        for (const id of unreadIds) {
+          const list = next[id] ?? []
+          if (!list.some((r) => r.user_id === currentUserId)) {
+            next[id] = [...list, { message_id: id, user_id: currentUserId, seen_at: nowIso }]
+          }
+        }
+        return next
+      })
+
+      const rows = unreadIds.map((message_id) => ({
+        message_id,
+        user_id: currentUserId,
+        seen_at: nowIso,
+      }))
+
+      void supabase
+        .from('message_reads')
+        .upsert(rows, { onConflict: 'message_id,user_id' })
+        .then(({ error }) => {
+          if (error) {
+            unreadIds.forEach((id) => markedReadIdsRef.current.delete(id))
+            setErrorText(`Nepodarilo sa uložiť prečítanie: ${error.message}`)
+          }
+        })
+    }
+
+    markVisibleAsRead()
+
+    const onVisibility = () => {
+      if (!document.hidden) markVisibleAsRead()
+    }
+
+    window.addEventListener('focus', markVisibleAsRead)
+    document.addEventListener('visibilitychange', onVisibility)
+
+    return () => {
+      window.removeEventListener('focus', markVisibleAsRead)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [messages, currentUserId])
+
+  const handleEnablePush = async () => {
+    if (!currentUserId || pushBusy) return
+    setPushBusy(true)
+    setErrorText(null)
+    setPushInfo(null)
+    try {
+      const ok = await subscribeBandPush(currentUserId)
+      setPushEnabled(ok)
+      if (ok) {
+        setPushInfo('Upozornenia sú zapnuté pre toto zariadenie.')
+      } else {
+        setErrorText('Upozornenia neboli povolené. Skontroluj nastavenia prehliadača/mobilu.')
+      }
+    } catch (err) {
+      setErrorText(err instanceof Error ? err.message : 'Nepodarilo sa zapnúť upozornenia.')
+    } finally {
+      setPushBusy(false)
     }
   }
 
-  const handleLogin = async (e: React.FormEvent) => {
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] ?? null
+    if (!file) return
+    if (file.size > 25 * 1024 * 1024) {
+      setErrorText('Súbor je príliš veľký (maximum je 25 MB).')
+      e.target.value = ''
+      return
+    }
+    setErrorText(null)
+    setSelectedFile(file)
+  }
+
+  const clearSelectedFile = () => {
+    setSelectedFile(null)
+    if (fileInputRef.current) fileInputRef.current.value = ''
+  }
+
+  const handleSend = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (signingIn) return
-    setSigningIn(true)
-    setAuthError(null)
+    const text = draft.trim()
+    if ((!text && !selectedFile) || sending) return
 
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
-    if (error) setAuthError(error.message)
-    setSigningIn(false)
+    setSending(true)
+    setErrorText(null)
+
+    try {
+      let attachmentMeta: {
+        attachment_path: string
+        attachment_name: string
+        attachment_type: string
+        attachment_size: number
+      } | null = null
+
+      if (selectedFile) {
+        attachmentMeta = await uploadChatAttachment(selectedFile, currentUserId)
+      }
+
+      const { data: authData } = await supabase.auth.getUser()
+      const email = authData.user?.email ?? null
+      const emailPrefix = getEmailPrefix(email)
+      const mappedName =
+        MEMBER_PROFILES_BY_ID[currentUserId]?.name ||
+        (emailPrefix && MEMBER_PROFILES_BY_EMAIL[emailPrefix]?.name) ||
+        (authData.user?.user_metadata?.full_name as string | undefined) ||
+        (authData.user?.user_metadata?.name as string | undefined) ||
+        null
+
+      const payload = {
+        user_id: currentUserId,
+        body: text || null,
+        sender_email: email,
+        sender_name: mappedName,
+        ...(attachmentMeta ?? {}),
+      }
+
+      const insertRes = await supabase.from('messages').insert(payload)
+      if (insertRes.error) {
+        const fallbackRes = await supabase.from('messages').insert({
+          user_id: currentUserId,
+          body: text || (attachmentMeta ? attachmentMeta.attachment_name : ''),
+          ...(attachmentMeta ?? {}),
+        })
+        if (fallbackRes.error) throw fallbackRes.error
+      }
+
+      setDraft('')
+      clearSelectedFile()
+    } catch (err) {
+      setErrorText(err instanceof Error ? err.message : 'Nepodarilo sa odoslať správu.')
+    } finally {
+      setSending(false)
+    }
   }
 
-  const handleLogout = async () => {
-    await supabase.auth.signOut()
-  }
-
-  if (authLoading) {
-    return (
-      <div
-        style={{
-          position: 'relative',
-          minHeight: '100dvh',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          color: 'var(--text-secondary)',
-          backgroundColor: '#0A0A0C',
-        }}
-      >
-        <BrandBackground />
-        <span style={{ position: 'relative', zIndex: 1 }}>Načítavam...</span>
-      </div>
-    )
-  }
-
-  if (!userId) {
-    return (
-      <div
-        style={{
-          position: 'relative',
-          minHeight: '100dvh',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: '20px',
-          backgroundColor: '#0A0A0C',
-          color: '#FFFFFF',
-        }}
-      >
-        <BrandBackground />
-        <form
-          onSubmit={handleLogin}
-          style={{
-            position: 'relative',
-            zIndex: 1,
-            width: '100%',
-            maxWidth: '390px',
-            boxSizing: 'border-box',
-            background:
-              'linear-gradient(160deg, rgba(127, 29, 29, 0.26) 0%, rgba(18, 18, 22, 0.94) 52%)',
-            backdropFilter: 'blur(12px)',
-            WebkitBackdropFilter: 'blur(12px)',
-            border: '1px solid rgba(239, 68, 68, 0.36)',
-            borderRadius: '18px',
-            padding: '24px 20px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '14px',
-            boxShadow: '0 18px 42px rgba(0, 0, 0, 0.55)',
-          }}
-        >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-            <div
-              style={{
-                fontSize: '11px',
-                fontWeight: 800,
-                letterSpacing: '0.14em',
-                color: '#F87171',
-                textTransform: 'uppercase',
-              }}
-            >
-              Band Hub
-            </div>
-            <div style={{ fontSize: '24px', fontWeight: 900, letterSpacing: '0.04em' }}>
-              COLDBLOODED
-            </div>
-            <div style={{ fontSize: '13px', color: 'rgba(255, 255, 255, 0.72)' }}>
-              Prihlás sa do kapelného prehľadu.
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            <label
-              htmlFor="login-email"
-              style={{ fontSize: '12px', fontWeight: 700, color: 'rgba(255, 255, 255, 0.85)' }}
-            >
-              E-mail
-            </label>
-            <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-              <Mail
-                size={16}
-                color="rgba(255, 255, 255, 0.5)"
-                style={{ position: 'absolute', left: '13px', pointerEvents: 'none' }}
-              />
-              <input
-                id="login-email"
-                type="email"
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="meno@domena.sk"
-                required
-                style={{
-                  width: '100%',
-                  boxSizing: 'border-box',
-                  backgroundColor: 'rgba(10, 10, 14, 0.9)',
-                  color: '#FFFFFF',
-                  caretColor: '#EF4444',
-                  border: '1px solid rgba(255, 255, 255, 0.16)',
-                  borderRadius: '12px',
-                  padding: '12px 14px 12px 38px',
-                  fontSize: '15px',
-                  outline: 'none',
-                }}
-              />
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            <label
-              htmlFor="login-password"
-              style={{ fontSize: '12px', fontWeight: 700, color: 'rgba(255, 255, 255, 0.85)' }}
-            >
-              Heslo
-            </label>
-            <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-              <Lock
-                size={16}
-                color="rgba(255, 255, 255, 0.5)"
-                style={{ position: 'absolute', left: '13px', pointerEvents: 'none' }}
-              />
-              <input
-                id="login-password"
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                required
-                style={{
-                  width: '100%',
-                  boxSizing: 'border-box',
-                  backgroundColor: 'rgba(10, 10, 14, 0.9)',
-                  color: '#FFFFFF',
-                  caretColor: '#EF4444',
-                  border: '1px solid rgba(255, 255, 255, 0.16)',
-                  borderRadius: '12px',
-                  padding: '12px 14px 12px 38px',
-                  fontSize: '15px',
-                  outline: 'none',
-                }}
-              />
-            </div>
-          </div>
-
-          {authError && (
-            <div
-              style={{
-                backgroundColor: 'rgba(127, 29, 29, 0.45)',
-                border: '1px solid rgba(248, 113, 113, 0.55)',
-                borderRadius: '10px',
-                padding: '9px 12px',
-                color: '#FCA5A5',
-                fontSize: '13px',
-              }}
-            >
-              {authError}
-            </div>
-          )}
-
-          <button
-            type="submit"
-            disabled={signingIn}
-            style={{
-              marginTop: '4px',
-              width: '100%',
-              boxSizing: 'border-box',
-              padding: '13px 16px',
-              borderRadius: '12px',
-              border: '1px solid rgba(248, 113, 113, 0.45)',
-              background: 'linear-gradient(135deg, #DC2626 0%, #991B1B 100%)',
-              color: '#FFFFFF',
-              fontSize: '14.5px',
-              fontWeight: 800,
-              letterSpacing: '0.02em',
-              cursor: signingIn ? 'wait' : 'pointer',
-              opacity: signingIn ? 0.75 : 1,
-              boxShadow: '0 8px 20px rgba(153, 27, 27, 0.38)',
-            }}
-          >
-            {signingIn ? 'Prihlasujem...' : 'Prihlásiť sa'}
-          </button>
-        </form>
-      </div>
-    )
-  }
-
-  const headerSubtitle =
-    activeTab === 'home'
-      ? 'ÚVOD'
-      : activeTab === 'chat'
-        ? 'SKUPINOVÝ CHAT'
-        : activeTab === 'finances'
-          ? 'FINANCIE'
-          : activeTab === 'rent'
-            ? 'NÁJOM'
-            : 'KONCERTY & KALENDÁR'
-
-  const isChatTab = activeTab === 'chat'
+  const canSend = Boolean(draft.trim() || selectedFile) && !sending
 
   return (
-    <div
-      style={{
-        position: 'relative',
-        minHeight: '100dvh',
-        height: isChatTab ? '100dvh' : 'auto',
-        display: 'flex',
-        flexDirection: 'column',
-        color: '#FFFFFF',
-        backgroundColor: '#0A0A0C',
-      }}
-    >
-      <BrandBackground />
-
-      <header
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+      <div
         style={{
-          position: 'sticky',
-          top: 0,
-          zIndex: 20,
-          flexShrink: 0,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          padding: '12px 16px',
-          backgroundColor: 'rgba(20, 20, 23, 0.94)',
-          backdropFilter: 'blur(10px)',
-          WebkitBackdropFilter: 'blur(10px)',
-          borderBottom: '1px solid var(--border-subtle)',
+          gap: '8px',
+          padding: '8px 14px',
+          borderBottom: '1px solid rgba(255,255,255,0.12)',
+          backgroundColor: 'rgba(16, 16, 20, 0.65)',
         }}
       >
-        <div>
-          <div style={{ fontWeight: 800, fontSize: '16px', letterSpacing: '0.04em' }}>
-            COLDBLOODED
-          </div>
-          <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--accent-red)' }}>
-            {headerSubtitle}
-          </div>
-        </div>
-
+        <span style={{ fontSize: '12px', color: 'rgba(255,255,255,0.75)' }}>
+          {pushInfo ?? (pushEnabled ? 'Push upozornenia aktívne' : 'Upozornenia pri zavretej apke')}
+        </span>
         <button
           type="button"
-          onClick={() => void handleLogout()}
+          disabled={pushBusy}
+          onClick={() => void handleEnablePush()}
           style={{
-            display: 'flex',
+            display: 'inline-flex',
             alignItems: 'center',
             gap: '6px',
-            backgroundColor: 'var(--bg-card)',
-            border: '1px solid var(--border-subtle)',
-            borderRadius: '8px',
-            padding: '7px 11px',
+            padding: '6px 10px',
+            borderRadius: '9px',
+            border: pushEnabled
+              ? '1px solid rgba(52, 211, 153, 0.55)'
+              : '1px solid rgba(244, 63, 94, 0.6)',
+            backgroundColor: pushEnabled
+              ? 'rgba(16, 185, 129, 0.2)'
+              : 'rgba(225, 29, 72, 0.28)',
             color: '#FFFFFF',
-            fontSize: '13px',
-            cursor: 'pointer',
+            fontSize: '12px',
+            fontWeight: 700,
+            cursor: pushBusy ? 'wait' : 'pointer',
+            flexShrink: 0,
           }}
         >
-          <LogOut size={15} />
-          Odhlásiť
+          {pushEnabled ? <BellRing size={14} /> : <Bell size={14} />}
+          {pushBusy ? 'Zapínam…' : pushEnabled ? 'Upozornenia zapnuté' : 'Zapnúť upozornenia'}
         </button>
-      </header>
+      </div>
 
-      {toast && (
-        <button
-          type="button"
-          onClick={() => openTab('chat')}
-          style={{
-            position: 'fixed',
-            top: '68px',
-            left: '12px',
-            right: '12px',
-            zIndex: 50,
-            backgroundColor: '#18181B',
-            border: '1px solid var(--accent-red)',
-            borderRadius: '14px',
-            padding: '12px 14px',
-            color: '#FFFFFF',
-            textAlign: 'left',
-            boxShadow: '0 10px 28px rgba(0,0,0,0.45)',
-            cursor: 'pointer',
-          }}
-        >
-          <div style={{ fontSize: '11px', fontWeight: 800, color: 'var(--accent-red)' }}>
-            NOVÁ SPRÁVA · CHAT
-          </div>
-          <div
-            style={{
-              fontSize: '14px',
-              marginTop: '2px',
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-            }}
-          >
-            {toast.body}
-          </div>
-        </button>
-      )}
-
-      <main
+      <div
         style={{
-          position: 'relative',
-          zIndex: 1,
           flex: 1,
           minHeight: 0,
-          boxSizing: 'border-box',
-          overflow: isChatTab ? 'hidden' : 'visible',
-          paddingBottom: isChatTab
-            ? 'calc(64px + env(safe-area-inset-bottom, 0px))'
-            : '74px',
+          overflowY: 'auto',
+          padding: '14px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '10px',
         }}
       >
-        {activeTab === 'home' && (
-          <BandHome onNavigate={openTab} unreadMessages={unreadMessages} />
+        {errorText && (
+          <div
+            style={{
+              backgroundColor: 'rgba(127, 29, 29, 0.75)',
+              border: '1px solid rgba(248, 113, 113, 0.6)',
+              borderRadius: '12px',
+              padding: '10px 12px',
+              fontSize: '13px',
+            }}
+          >
+            {errorText}
+          </div>
         )}
-        {activeTab === 'chat' && <BandChat currentUserId={userId} />}
-        {activeTab === 'finances' && <BandFinances currentUserId={userId} />}
-        {activeTab === 'events' && <BandEvents currentUserId={userId} />}
-        {activeTab === 'rent' && <BandRent currentUserId={userId} />}
-      </main>
 
-      <nav
-        style={{
-          position: 'fixed',
-          left: 0,
-          right: 0,
-          bottom: 0,
-          zIndex: 20,
-          display: 'grid',
-          gridTemplateColumns: 'repeat(4, 1fr)',
-          paddingBottom: 'env(safe-area-inset-bottom, 0px)',
-          backgroundColor: 'rgba(20, 20, 23, 0.95)',
-          backdropFilter: 'blur(10px)',
-          WebkitBackdropFilter: 'blur(10px)',
-          borderTop: '1px solid var(--border-subtle)',
-        }}
-      >
-        <button
-          type="button"
-          onClick={() => openTab('home')}
-          style={{
-            padding: '10px 4px',
-            border: 'none',
-            background: 'transparent',
-            color: activeTab === 'home' ? 'var(--accent-red)' : 'var(--text-secondary)',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            gap: '3px',
-            fontSize: '11px',
-            fontWeight: 700,
-            cursor: 'pointer',
-          }}
-        >
-          <Home size={17} />
-          Úvod
-        </button>
+        {messages.map((msg) => {
+          const isMe = msg.user_id === currentUserId
+          const profile = resolveMemberProfile(msg, isMe)
+          const readers = (readsByMessage[msg.id] ?? []).filter(
+            (r) => r.user_id !== msg.user_id
+          )
+          const isExpanded = expandedMessageId === msg.id
 
-        <button
-          type="button"
-          onClick={() => openTab('chat')}
-          style={{
-            position: 'relative',
-            padding: '10px 4px',
-            border: 'none',
-            background: 'transparent',
-            color: activeTab === 'chat' ? 'var(--accent-red)' : 'var(--text-secondary)',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            gap: '3px',
-            fontSize: '11px',
-            fontWeight: 700,
-            cursor: 'pointer',
-          }}
-        >
-          <MessageSquare size={17} />
-          Chat
-          {unreadMessages > 0 && (
-            <span
+          return (
+            <div
+              key={msg.id}
               style={{
-                position: 'absolute',
-                top: '5px',
-                right: '18%',
-                backgroundColor: 'var(--accent-red)',
-                color: '#FFFFFF',
-                borderRadius: '999px',
-                padding: '0 5px',
-                fontSize: '10px',
-                fontWeight: 800,
-                lineHeight: '16px',
+                display: 'flex',
+                justifyContent: isMe ? 'flex-end' : 'flex-start',
               }}
             >
-              {unreadMessages}
+              <div
+                onClick={() =>
+                  setExpandedMessageId((prev) => (prev === msg.id ? null : msg.id))
+                }
+                style={{
+                  maxWidth: '78%',
+                  backgroundColor: profile.bubbleBg,
+                  backdropFilter: 'blur(4px)',
+                  WebkitBackdropFilter: 'blur(4px)',
+                  border: `1px solid ${profile.border}`,
+                  borderRadius: '14px',
+                  padding: '9px 12px',
+                  boxShadow: '0 6px 18px rgba(0, 0, 0, 0.25)',
+                  cursor: 'pointer',
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'baseline',
+                    gap: '8px',
+                    marginBottom: '3px',
+                  }}
+                >
+                  <span style={{ fontSize: '12px', fontWeight: 800, color: profile.nameColor }}>
+                    {profile.name}
+                  </span>
+                  <span style={{ fontSize: '11px', color: 'rgba(255,255,255,0.62)' }}>
+                    {formatTime(msg.created_at)}
+                  </span>
+                </div>
+
+                {msg.body && (
+                  <div style={{ fontSize: '14px', lineHeight: 1.35, color: '#FFFFFF' }}>
+                    {msg.body}
+                  </div>
+                )}
+
+                <AttachmentView msg={msg} />
+
+                <div
+                  style={{
+                    marginTop: '5px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: isMe ? 'flex-end' : 'flex-start',
+                    gap: '4px',
+                    fontSize: '11px',
+                    color: 'rgba(255,255,255,0.68)',
+                  }}
+                >
+                  <Eye size={12} />
+                  {readers.length > 0 ? (
+                    <span>
+                      Videl: {readers.map((r) => resolveShortNameByUserId(r.user_id)).join(', ')}
+                    </span>
+                  ) : (
+                    <span>Zatiaľ nikto</span>
+                  )}
+                </div>
+
+                {isExpanded && readers.length > 0 && (
+                  <div
+                    style={{
+                      marginTop: '5px',
+                      paddingTop: '5px',
+                      borderTop: '1px solid rgba(255,255,255,0.14)',
+                      fontSize: '11px',
+                      color: 'rgba(255,255,255,0.78)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '2px',
+                    }}
+                  >
+                    {readers.map((r) => (
+                      <div key={r.user_id}>
+                        {resolveShortNameByUserId(r.user_id)} · {formatTime(r.seen_at)}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )
+        })}
+        <div ref={bottomRef} />
+      </div>
+
+      <div
+        style={{
+          backgroundColor: 'rgba(16, 16, 20, 0.78)',
+          backdropFilter: 'blur(8px)',
+          WebkitBackdropFilter: 'blur(8px)',
+          borderTop: '1px solid rgba(255,255,255,0.12)',
+        }}
+      >
+        {selectedFile && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '8px',
+              padding: '8px 14px 0',
+              fontSize: '12px',
+              color: '#E4E4E7',
+            }}
+          >
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              Príloha: <strong>{selectedFile.name}</strong> ({formatFileSize(selectedFile.size)})
             </span>
-          )}
-        </button>
+            <button
+              type="button"
+              onClick={clearSelectedFile}
+              aria-label="Odstrániť prílohu"
+              style={{
+                background: 'none',
+                border: 'none',
+                color: '#E4E4E7',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+              }}
+            >
+              <X size={14} />
+            </button>
+          </div>
+        )}
 
-        <button
-          type="button"
-          onClick={() => openTab('finances')}
+        <form
+          onSubmit={(e) => void handleSend(e)}
           style={{
-            padding: '10px 4px',
-            border: 'none',
-            background: 'transparent',
-            color: activeTab === 'finances' ? 'var(--accent-red)' : 'var(--text-secondary)',
             display: 'flex',
-            flexDirection: 'column',
             alignItems: 'center',
-            gap: '3px',
-            fontSize: '11px',
-            fontWeight: 700,
-            cursor: 'pointer',
+            gap: '8px',
+            padding: '10px 14px',
           }}
         >
-          <Wallet size={17} />
-          Financie
-        </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            onChange={handleFileChange}
+            style={{ display: 'none' }}
+          />
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={sending}
+            aria-label="Pridať prílohu"
+            style={{
+              width: '38px',
+              height: '38px',
+              borderRadius: '10px',
+              border: '1px solid rgba(255,255,255,0.18)',
+              backgroundColor: 'rgba(255,255,255,0.08)',
+              color: '#FFFFFF',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: sending ? 'not-allowed' : 'pointer',
+              flexShrink: 0,
+            }}
+          >
+            <Paperclip size={17} />
+          </button>
 
-        <button
-          type="button"
-          onClick={() => openTab('events')}
-          style={{
-            padding: '10px 4px',
-            border: 'none',
-            background: 'transparent',
-            color: activeTab === 'events' ? 'var(--accent-red)' : 'var(--text-secondary)',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            gap: '3px',
-            fontSize: '11px',
-            fontWeight: 700,
-            cursor: 'pointer',
-          }}
-        >
-          <Calendar size={17} />
-          Koncerty
-        </button>
-      </nav>
+          <input
+            type="text"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder="Napíš správu kapele…"
+            disabled={sending}
+            style={{
+              flex: 1,
+              minWidth: 0,
+              height: '38px',
+              borderRadius: '10px',
+              border: '1px solid rgba(255,255,255,0.18)',
+              backgroundColor: 'rgba(0,0,0,0.35)',
+              color: '#FFFFFF',
+              padding: '0 12px',
+              fontSize: '14px',
+              outline: 'none',
+            }}
+          />
+
+          <button
+            type="submit"
+            disabled={!canSend}
+            aria-label="Odoslať správu"
+            style={{
+              width: '38px',
+              height: '38px',
+              borderRadius: '10px',
+              border: 'none',
+              backgroundColor: canSend ? '#E11D48' : 'rgba(255,255,255,0.14)',
+              color: '#FFFFFF',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: canSend ? 'pointer' : 'not-allowed',
+              flexShrink: 0,
+            }}
+          >
+            <Send size={17} />
+          </button>
+        </form>
+      </div>
     </div>
   )
 }
-
-export default App
