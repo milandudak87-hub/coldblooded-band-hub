@@ -49,6 +49,24 @@ const CARD_BG = 'var(--bg-card, rgba(20, 20, 23, 0.92))'
 const ELEVATED_BG = 'var(--bg-elevated, rgba(24, 24, 28, 0.96))'
 const BORDER_STYLE = '1px solid var(--border-subtle, rgba(255, 255, 255, 0.14))'
 
+const LABEL_STYLE = {
+  display: 'block',
+  fontSize: '11px',
+  fontWeight: 600,
+  color: 'var(--text-secondary, rgba(255, 255, 255, 0.72))',
+  marginBottom: '4px',
+} as const
+
+const FIELD_STYLE = {
+  width: '100%',
+  boxSizing: 'border-box' as const,
+  backgroundColor: ELEVATED_BG,
+  border: BORDER_STYLE,
+  borderRadius: '10px',
+  padding: '9px 10px',
+  color: '#fff',
+}
+
 function formatEur(value: number): string {
   return value.toLocaleString('sk-SK', {
     style: 'currency',
@@ -276,7 +294,7 @@ export function BandMerch({ currentUserId }: BandMerchProps) {
           padding: '14px',
           display: 'flex',
           flexDirection: 'column',
-          gap: '8px',
+          gap: '10px',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: 700 }}>
@@ -284,29 +302,75 @@ export function BandMerch({ currentUserId }: BandMerchProps) {
           Pridať merch položku
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: '8px' }}>
-          <input
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="Názov (napr. Tričko Paradox)"
-            style={{ backgroundColor: ELEVATED_BG, border: BORDER_STYLE, borderRadius: '10px', padding: '9px 10px', color: '#fff' }}
-          />
-          <select
-            value={category}
-            onChange={(e) => setCategory(e.target.value as MerchCategory)}
-            style={{ backgroundColor: ELEVATED_BG, border: BORDER_STYLE, borderRadius: '10px', padding: '9px 10px', color: '#fff' }}
-          >
-            {Object.entries(CATEGORY_LABELS).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v}
-              </option>
-            ))}
-          </select>
+          <div>
+            <label htmlFor="merch-title" style={LABEL_STYLE}>Názov</label>
+            <input
+              id="merch-title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="napr. Tričko Paradox"
+              style={FIELD_STYLE}
+            />
+          </div>
+          <div>
+            <label htmlFor="merch-category" style={LABEL_STYLE}>Kategória</label>
+            <select
+              id="merch-category"
+              value={category}
+              onChange={(e) => setCategory(e.target.value as MerchCategory)}
+              style={FIELD_STYLE}
+            >
+              {Object.entries(CATEGORY_LABELS).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px' }}>
-          <input value={variant} onChange={(e) => setVariant(e.target.value)} placeholder="Veľkosť" style={{ backgroundColor: ELEVATED_BG, border: BORDER_STYLE, borderRadius: '10px', padding: '8px', color: '#fff' }} />
-          <input type="number" min={0} value={stockQty} onChange={(e) => setStockQty(e.target.value)} placeholder="Kusy" style={{ backgroundColor: ELEVATED_BG, border: BORDER_STYLE, borderRadius: '10px', padding: '8px', color: '#fff' }} />
-          <input type="number" min={0} value={minStock} onChange={(e) => setMinStock(e.target.value)} placeholder="Min" style={{ backgroundColor: ELEVATED_BG, border: BORDER_STYLE, borderRadius: '10px', padding: '8px', color: '#fff' }} />
-          <input value={priceEur} onChange={(e) => setPriceEur(e.target.value)} placeholder="Cena €" style={{ backgroundColor: ELEVATED_BG, border: BORDER_STYLE, borderRadius: '10px', padding: '8px', color: '#fff' }} />
+          <div>
+            <label htmlFor="merch-variant" style={LABEL_STYLE}>Veľkosť / verzia</label>
+            <input
+              id="merch-variant"
+              value={variant}
+              onChange={(e) => setVariant(e.target.value)}
+              placeholder="L, digipack"
+              style={FIELD_STYLE}
+            />
+          </div>
+          <div>
+            <label htmlFor="merch-stock" style={LABEL_STYLE}>Počet kusov</label>
+            <input
+              id="merch-stock"
+              type="number"
+              min={0}
+              value={stockQty}
+              onChange={(e) => setStockQty(e.target.value)}
+              style={FIELD_STYLE}
+            />
+          </div>
+          <div>
+            <label htmlFor="merch-min" style={LABEL_STYLE}>Min. stav</label>
+            <input
+              id="merch-min"
+              type="number"
+              min={0}
+              value={minStock}
+              onChange={(e) => setMinStock(e.target.value)}
+              style={FIELD_STYLE}
+            />
+          </div>
+          <div>
+            <label htmlFor="merch-price" style={LABEL_STYLE}>Cena (€ / ks)</label>
+            <input
+              id="merch-price"
+              value={priceEur}
+              onChange={(e) => setPriceEur(e.target.value)}
+              placeholder="12,00"
+              style={FIELD_STYLE}
+            />
+          </div>
         </div>
         <button
           type="submit"
