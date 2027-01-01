@@ -10,6 +10,8 @@ import {
   Download,
   ChevronLeft,
   ChevronRight,
+  Clock,
+  FileText,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 
@@ -29,6 +31,7 @@ interface BandEvent {
   title: string
   starts_at: string
   location: string | null
+  note: string | null
 }
 
 interface BeforeInstallPromptEvent extends Event {
@@ -162,7 +165,7 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
           supabase.from('band_transactions').select('type, amount'),
           supabase
             .from('events')
-            .select('id, type, title, event_date, location')
+            .select('*')
             .order('event_date', { ascending: true }),
           supabase.from('merch_items').select('stock_qty, min_stock'),
         ])
@@ -197,25 +200,38 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
         normalizedEvents = (
           evRows as Array<{
             id: string
-            type: EventType | string
+            type?: EventType | string
+            kind?: EventKind | string
             title: string
-            event_date: string
-            location: string | null
+            event_date?: string
+            starts_at?: string
+            location?: string | null
+            note?: string | null
+            notes?: string | null
+            description?: string | null
           }>
         ).map((r) => ({
           id: r.id,
-          kind: mapTypeToKind(r.type),
+          kind: mapTypeToKind(r.type ?? r.kind ?? 'other'),
           title: r.title,
-          starts_at: r.event_date,
-          location: r.location,
+          starts_at: r.event_date ?? r.starts_at ?? nowIso,
+          location: r.location ?? null,
+          note: r.note ?? r.notes ?? r.description ?? null,
         }))
       } else {
         const { data: legacyRows } = await supabase
           .from('band_events')
-          .select('id, kind, title, starts_at, location')
+          .select('*')
           .order('starts_at', { ascending: true })
         if (!active) return
-        normalizedEvents = (legacyRows as BandEvent[]) ?? []
+        normalizedEvents = ((legacyRows as Array<Record<string, unknown>>) ?? []).map((r) => ({
+          id: String(r.id ?? ''),
+          kind: mapTypeToKind(String(r.kind ?? r.type ?? 'other')),
+          title: String(r.title ?? ''),
+          starts_at: String(r.starts_at ?? r.event_date ?? nowIso),
+          location: (r.location as string | null) ?? null,
+          note: ((r.note ?? r.notes ?? r.description) as string | null) ?? null,
+        }))
       }
 
       const upcoming = normalizedEvents.filter((ev) => ev.starts_at >= nowIso)
@@ -292,6 +308,7 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
   }
 
   const selectedEvents = eventsByDay[selectedDay] ?? []
+  const nowMs = Date.now()
 
   return (
     <div
@@ -700,19 +717,18 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
               gap: '8px',
             }}
           >
-            <div style={{ fontSize: '12.5px', color: '#FFFFFF' }}>
-              <strong style={{ color: '#F87171' }}>
-                {selectedDay}. {MONTHS_SK[viewMonth]}:
-              </strong>{' '}
-              {selectedEvents.length > 0 ? (
-                selectedEvents.map((ev) => (
-                  <span key={ev.id} style={{ marginRight: '8px' }}>
-                    {formatTimeOnly(ev.starts_at)} · {KIND_LABELS[ev.kind]}: {ev.title}
-                  </span>
-                ))
-              ) : (
-                <span style={{ color: 'var(--text-secondary)' }}>žiadne termíny</span>
-              )}
+            <div style={{ fontSize: '12.5px', color: '#FFFFFF', fontWeight: 700 }}>
+              <span style={{ color: '#F87171' }}>
+                {selectedDay}. {MONTHS_SK[viewMonth]} {viewYear}
+              </span>
+              <span style={{ color: 'var(--text-secondary)', fontWeight: 600, marginLeft: '6px' }}>
+                · {selectedEvents.length}{' '}
+                {selectedEvents.length === 1
+                  ? 'udalosť'
+                  : selectedEvents.length >= 2 && selectedEvents.length <= 4
+                    ? 'udalosti'
+                    : 'udalostí'}
+              </span>
             </div>
 
             <button
@@ -731,6 +747,111 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
               Spravovať
             </button>
           </div>
+
+          {selectedEvents.length > 0 ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              {selectedEvents.map((ev) => {
+                const palette = KIND_COLORS[ev.kind]
+                const isPast = new Date(ev.starts_at).getTime() < nowMs
+
+                return (
+                  <div
+                    key={ev.id}
+                    style={{
+                      backgroundColor: 'rgba(18, 18, 24, 0.85)',
+                      border: '1px solid rgba(255, 255, 255, 0.1)',
+                      borderLeft: `3px solid ${palette.dot}`,
+                      borderRadius: '10px',
+                      padding: '9px 11px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '4px',
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '8px',
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
+                        <span
+                          style={{
+                            fontSize: '10.5px',
+                            fontWeight: 800,
+                            padding: '2px 7px',
+                            borderRadius: '999px',
+                            backgroundColor: palette.bg,
+                            border: `1px solid ${palette.border}`,
+                            color: '#FFFFFF',
+                          }}
+                        >
+                          {KIND_LABELS[ev.kind]}
+                        </span>
+                        <span style={{ fontSize: '13.5px', fontWeight: 800, color: '#FFFFFF' }}>
+                          {ev.title}
+                        </span>
+                      </div>
+
+                      <span
+                        style={{
+                          fontSize: '10.5px',
+                          fontWeight: 700,
+                          color: isPast ? '#FCA5A5' : '#86EFAC',
+                        }}
+                      >
+                        {isPast ? 'Odohrané' : 'Budeme hrať'}
+                      </span>
+                    </div>
+
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        gap: '10px',
+                        fontSize: '11.5px',
+                        color: 'var(--text-secondary)',
+                      }}
+                    >
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                        <Clock size={12} />
+                        {formatEventDate(ev.starts_at)} ({formatTimeOnly(ev.starts_at)})
+                      </span>
+                      {ev.location ? (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#E4E4E7' }}>
+                          <MapPin size={12} />
+                          {ev.location}
+                        </span>
+                      ) : null}
+                    </div>
+
+                    {ev.note ? (
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'flex-start',
+                          gap: '5px',
+                          fontSize: '11.5px',
+                          color: '#D4D4D8',
+                          marginTop: '2px',
+                        }}
+                      >
+                        <FileText size={12} style={{ flexShrink: 0, marginTop: '2px', color: '#A1A1AA' }} />
+                        <span>{ev.note}</span>
+                      </div>
+                    ) : null}
+                  </div>
+                )
+              })}
+            </div>
+          ) : (
+            <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+              Žiadne naplánované termíny pre tento deň.
+            </div>
+          )}
         </div>
       </section>
 
