@@ -8,15 +8,25 @@ import { BandEvents } from './components/BandEvents'
 import { BandFinances } from './components/BandFinances'
 import { BandRent } from './components/BandRent'
 
+const LOGO_URL = '/icon-192.png'
+
 const APP_BACKGROUND_STYLE: CSSProperties = {
   color: '#fff',
   backgroundColor: '#09090b',
-  backgroundImage:
-    'linear-gradient(180deg, rgba(9,9,11,0.72) 0%, rgba(9,9,11,0.88) 100%), url("/bg-coldblooded.jpg")',
-  backgroundSize: 'cover',
-  backgroundPosition: 'center',
+  position: 'relative',
+}
+
+const LOGO_WATERMARK_STYLE: CSSProperties = {
+  position: 'fixed',
+  inset: 0,
+  pointerEvents: 'none',
+  zIndex: 0,
+  backgroundImage: `radial-gradient(circle at center, rgba(225, 29, 72, 0.14) 0%, rgba(9, 9, 11, 0.88) 70%), url("${LOGO_URL}")`,
   backgroundRepeat: 'no-repeat',
-  backgroundAttachment: 'fixed',
+  backgroundPosition: 'center center',
+  backgroundSize: 'min(72vw, 420px)',
+  opacity: 0.22,
+  filter: 'grayscale(15%) contrast(1.08)',
 }
 
 export function App() {
@@ -150,7 +160,8 @@ export function App() {
           placeItems: 'center',
         }}
       >
-        Načítavam…
+        <div style={LOGO_WATERMARK_STYLE} aria-hidden="true" />
+        <span style={{ position: 'relative', zIndex: 1 }}>Načítavam…</span>
       </div>
     )
   }
@@ -166,9 +177,12 @@ export function App() {
           padding: '16px',
         }}
       >
+        <div style={LOGO_WATERMARK_STYLE} aria-hidden="true" />
         <form
           onSubmit={(e) => void handleSignIn(e)}
           style={{
+            position: 'relative',
+            zIndex: 1,
             width: '100%',
             maxWidth: '380px',
             backgroundColor: 'rgba(18, 18, 22, 0.9)',
@@ -220,8 +234,12 @@ export function App() {
         height: '100dvh',
       }}
     >
+      <div style={LOGO_WATERMARK_STYLE} aria-hidden="true" />
+
       <header
         style={{
+          position: 'relative',
+          zIndex: 1,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -256,7 +274,7 @@ export function App() {
         </button>
       </header>
 
-      <main style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+      <main style={{ position: 'relative', zIndex: 1, flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
         {activeTab === 'home' && (
           <BandHome
             onNavigate={(tab) => {
@@ -274,6 +292,8 @@ export function App() {
 
       <nav
         style={{
+          position: 'relative',
+          zIndex: 1,
           display: 'grid',
           gridTemplateColumns: 'repeat(4, 1fr)',
           borderTop: '1px solid rgba(255,255,255,0.12)',
