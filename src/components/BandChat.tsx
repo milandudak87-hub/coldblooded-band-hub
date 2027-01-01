@@ -386,7 +386,7 @@ export function BandChat({ currentUserId }: BandChatProps) {
       .subscribe()
 
     const applyReadPayload = (rawPayload: unknown) => {
-      const payload = rawPayload as { new?: MessageReadRow; old?: MessageReadRow }
+      const payload = rawPayload as { new?: MessageReadRow }
       const row = payload.new
       if (!row?.message_id || !row?.user_id) return
       setReadsByMessage((prev) => {
