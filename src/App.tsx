@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import { Home, MessageSquare, Wallet, Calendar, LogOut } from 'lucide-react'
+import { Home, MessageSquare, Wallet, Calendar, Package, LogOut } from 'lucide-react'
 import { supabase } from './lib/supabase'
 import { BandHome, type AppTab } from './components/BandHome'
 import { BandChat } from './components/BandChat'
 import { ConcertsPage } from './components/ConcertsPage'
 import { BandFinances } from './components/BandFinances'
 import { BandRent } from './components/BandRent'
+import { BandMerch } from './components/BandMerch'
 
 const LOGO_URL =
   'https://www.coldblooded.sk/user/documents/upload/IMG_20260517_202059.png'
@@ -33,7 +34,7 @@ const LOGO_WATERMARK_STYLE: CSSProperties = {
 export function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(true)
-  const [activeTab, setActiveTab] = useState<AppTab>('home')
+  const [activeTab, setActiveTab] = useState<AppTab | 'merch'>('home')
   const [unreadMessages, setUnreadMessages] = useState(0)
 
   const [email, setEmail] = useState('')
@@ -124,6 +125,8 @@ export function App() {
         return 'FINANCIE'
       case 'events':
         return 'KONCERTY'
+      case 'merch':
+        return 'SKLAD / MERCH'
       case 'rent':
         return 'NÁJOM'
       default:
@@ -131,7 +134,7 @@ export function App() {
     }
   }, [activeTab])
 
-  const handleSignIn = async (e: React.FormEvent) => {
+  const handleSignIn = async (e: FormEvent) => {
     e.preventDefault()
     setAuthError(null)
     setAuthBusy(true)
@@ -233,6 +236,7 @@ export function App() {
         display: 'flex',
         flexDirection: 'column',
         height: '100dvh',
+        overflowX: 'clip',
       }}
     >
       <div style={LOGO_WATERMARK_STYLE} aria-hidden="true" />
@@ -281,7 +285,9 @@ export function App() {
           zIndex: 1,
           flex: 1,
           minHeight: 0,
+          minWidth: 0,
           overflowY: 'auto',
+          overflowX: 'clip',
           display: 'flex',
           flexDirection: 'column',
         }}
@@ -298,6 +304,7 @@ export function App() {
         {activeTab === 'chat' && <BandChat currentUserId={currentUserId} />}
         {activeTab === 'finances' && <BandFinances currentUserId={currentUserId} />}
         {activeTab === 'events' && <ConcertsPage />}
+        {activeTab === 'merch' && <BandMerch currentUserId={currentUserId} />}
         {activeTab === 'rent' && <BandRent currentUserId={currentUserId} />}
       </main>
 
@@ -306,7 +313,7 @@ export function App() {
           position: 'relative',
           zIndex: 1,
           display: 'grid',
-          gridTemplateColumns: 'repeat(4, 1fr)',
+          gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
           borderTop: '1px solid rgba(255,255,255,0.12)',
           backgroundColor: 'rgba(14, 14, 18, 0.94)',
           flexShrink: 0,
@@ -315,7 +322,7 @@ export function App() {
         <button
           type="button"
           onClick={() => setActiveTab('home')}
-          style={{ padding: '10px 4px', background: 'none', border: 'none', color: activeTab === 'home' ? '#EF4444' : '#fff', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px', fontSize: '11px', cursor: 'pointer' }}
+          style={{ padding: '10px 2px', background: 'none', border: 'none', color: activeTab === 'home' ? '#EF4444' : '#fff', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px', fontSize: '10px', cursor: 'pointer', minWidth: 0 }}
         >
           <Home size={18} />
           Úvod
@@ -326,7 +333,7 @@ export function App() {
             setActiveTab('chat')
             setUnreadMessages(0)
           }}
-          style={{ padding: '10px 4px', background: 'none', border: 'none', color: activeTab === 'chat' ? '#EF4444' : '#fff', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px', fontSize: '11px', cursor: 'pointer' }}
+          style={{ padding: '10px 2px', background: 'none', border: 'none', color: activeTab === 'chat' ? '#EF4444' : '#fff', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px', fontSize: '10px', cursor: 'pointer', minWidth: 0 }}
         >
           <MessageSquare size={18} />
           Chat{unreadMessages > 0 ? ` (${unreadMessages})` : ''}
@@ -334,7 +341,7 @@ export function App() {
         <button
           type="button"
           onClick={() => setActiveTab('finances')}
-          style={{ padding: '10px 4px', background: 'none', border: 'none', color: activeTab === 'finances' ? '#EF4444' : '#fff', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px', fontSize: '11px', cursor: 'pointer' }}
+          style={{ padding: '10px 2px', background: 'none', border: 'none', color: activeTab === 'finances' ? '#EF4444' : '#fff', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px', fontSize: '10px', cursor: 'pointer', minWidth: 0 }}
         >
           <Wallet size={18} />
           Financie
@@ -342,10 +349,18 @@ export function App() {
         <button
           type="button"
           onClick={() => setActiveTab('events')}
-          style={{ padding: '10px 4px', background: 'none', border: 'none', color: activeTab === 'events' ? '#EF4444' : '#fff', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px', fontSize: '11px', cursor: 'pointer' }}
+          style={{ padding: '10px 2px', background: 'none', border: 'none', color: activeTab === 'events' ? '#EF4444' : '#fff', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px', fontSize: '10px', cursor: 'pointer', minWidth: 0 }}
         >
           <Calendar size={18} />
           Koncerty
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('merch')}
+          style={{ padding: '10px 2px', background: 'none', border: 'none', color: activeTab === 'merch' ? '#EF4444' : '#fff', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px', fontSize: '10px', cursor: 'pointer', minWidth: 0 }}
+        >
+          <Package size={18} />
+          Sklad
         </button>
       </nav>
     </div>
