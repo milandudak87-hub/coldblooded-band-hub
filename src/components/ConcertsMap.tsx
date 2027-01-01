@@ -69,7 +69,7 @@ export function ConcertsMap({ pins }: { pins: ConcertMapPin[] }) {
     if (bounds.length === 1) {
       map.setView(bounds[0], 11, { animate: false })
     } else {
-      map.fitBounds(bounds, { padding: [32, 32], animate: false })
+      map.fitBounds(bounds, { padding: [32, 32], maxZoom: 12, animate: false })
     }
   }
 
@@ -79,70 +79,66 @@ export function ConcertsMap({ pins }: { pins: ConcertMapPin[] }) {
 
     let disposed = false
     let rafId = 0
-    let timerFast = 0
-    let timerSlow = 0
 
-    const initOrSync = () => {
-      if (disposed) return
-      if (container.clientWidth === 0 || container.clientHeight === 0) return
-
-      if (!mapInstanceRef.current) {
-        const map = L.map(container, {
-          center: DEFAULT_CENTER,
-          zoom: DEFAULT_ZOOM,
-          zoomControl: true,
-        })
-
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-          attribution: '&copy; OpenStreetMap',
-          maxZoom: 18,
-        }).addTo(map)
-
-        const layer = L.layerGroup().addTo(map)
-        mapInstanceRef.current = map
-        markersLayerRef.current = layer
-        fitPins(map, layer, pinsRef.current)
-      }
-
+    const syncSize = () => {
       const map = mapInstanceRef.current
-      if (!map) return
-
+      if (!map || disposed) return
       window.cancelAnimationFrame(rafId)
-      window.clearTimeout(timerFast)
-      window.clearTimeout(timerSlow)
-
       rafId = window.requestAnimationFrame(() => {
-        if (disposed) return
-        map.invalidateSize({ animate: false })
+        if (!disposed && mapInstanceRef.current) {
+          mapInstanceRef.current.invalidateSize({ animate: false })
+        }
       })
-      timerFast = window.setTimeout(() => {
-        if (disposed) return
-        map.invalidateSize({ animate: false })
-      }, 180)
-      timerSlow = window.setTimeout(() => {
-        if (disposed) return
-        map.invalidateSize({ animate: false })
-      }, 450)
     }
 
-    initOrSync()
+    const initMap = () => {
+      if (disposed || mapInstanceRef.current) return
+      if (container.clientWidth === 0 || container.clientHeight === 0) return
+
+      const map = L.map(container, {
+        center: DEFAULT_CENTER,
+        zoom: DEFAULT_ZOOM,
+        zoomControl: true,
+      })
+
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap',
+        maxZoom: 18,
+      }).addTo(map)
+
+      const layer = L.layerGroup().addTo(map)
+      mapInstanceRef.current = map
+      markersLayerRef.current = layer
+      fitPins(map, layer, pinsRef.current)
+      syncSize()
+    }
+
+    initMap()
 
     const resizeObserver =
       typeof ResizeObserver !== 'undefined'
-        ? new ResizeObserver(() => initOrSync())
+        ? new ResizeObserver(() => {
+            if (!mapInstanceRef.current) {
+              initMap()
+            } else {
+              syncSize()
+            }
+          })
         : null
 
     resizeObserver?.observe(container)
 
-    const onViewportChange = () => initOrSync()
+    const onViewportChange = () => {
+      if (!mapInstanceRef.current) initMap()
+      else syncSize()
+    }
+
     window.addEventListener('resize', onViewportChange)
     window.addEventListener('orientationchange', onViewportChange)
 
     return () => {
       disposed = true
       window.cancelAnimationFrame(rafId)
-      window.clearTimeout(timerFast)
-      window.clearTimeout(timerSlow)
       resizeObserver?.disconnect()
       window.removeEventListener('resize', onViewportChange)
       window.removeEventListener('orientationchange', onViewportChange)
@@ -161,11 +157,7 @@ export function ConcertsMap({ pins }: { pins: ConcertMapPin[] }) {
     if (!map || !layer) return
 
     fitPins(map, layer, pins)
-    const timer = window.setTimeout(() => {
-      map.invalidateSize({ animate: false })
-    }, 60)
-
-    return () => window.clearTimeout(timer)
+    map.invalidateSize({ animate: false })
   }, [pins])
 
   return (
