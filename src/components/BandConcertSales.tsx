@@ -137,8 +137,8 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
           .from('events')
           .select('id, title, event_date, location')
           .order('event_date', { ascending: false })
-          .limit(25),
-        supabase.from('band_transactions').select('id, type, amount').limit(200),
+          .limit(30),
+        supabase.from('band_transactions').select('id, type, amount').limit(300),
         supabase
           .from('concert_sales')
           .select('id, event_title, total_amount, total_pieces, note, created_at')
@@ -155,6 +155,17 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
         const evData = eventsRes.data as EventOption[]
         setEvents(evData)
         setSelectedEventId((prev) => prev || evData[0]?.id || '')
+      } else {
+        const bandEventsRes = await supabase
+          .from('band_events')
+          .select('id, title, event_date, location')
+          .order('event_date', { ascending: false })
+          .limit(30)
+        if (!bandEventsRes.error && bandEventsRes.data) {
+          const evData = bandEventsRes.data as EventOption[]
+          setEvents(evData)
+          setSelectedEventId((prev) => prev || evData[0]?.id || '')
+        }
       }
 
       if (!txRes.error && txRes.data) {
