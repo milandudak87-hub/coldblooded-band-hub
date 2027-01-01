@@ -1,5 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
-import { Send, Paperclip, X, FileText, Download, Music, Eye, Bell, BellRing } from 'lucide-react'
+import {
+  Send,
+  Paperclip,
+  X,
+  FileText,
+  Download,
+  Music,
+  Eye,
+  Bell,
+  BellRing,
+  Smile,
+} from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { subscribeBandPush } from '../lib/pushNotifications'
 import {
@@ -31,6 +42,13 @@ interface MessageReadRow {
   seen_at: string
 }
 
+interface MessageReactionRow {
+  id: string
+  message_id: string
+  user_id: string
+  emoji: string
+}
+
 interface MemberProfile {
   name: string
   shortName: string
@@ -38,6 +56,8 @@ interface MemberProfile {
   bubbleBg: string
   border: string
 }
+
+const QUICK_EMOJIS = ['👍', '❤️', '😂', '🔥', '🤘', '😮', '👏', '🎸']
 
 const MEMBER_PROFILES_BY_ID: Record<string, MemberProfile> = {
   'ef147703-7091-4d10-91db-36f7d837e4e6': {
@@ -197,6 +217,7 @@ function AttachmentView({ msg }: { msg: ChatMessage }) {
         href={url}
         target="_blank"
         rel="noreferrer"
+        onClick={(e) => e.stopPropagation()}
         style={{ display: 'block', marginTop: '6px' }}
       >
         <img
@@ -219,6 +240,7 @@ function AttachmentView({ msg }: { msg: ChatMessage }) {
   if (mime.startsWith('audio/')) {
     return (
       <div
+        onClick={(e) => e.stopPropagation()}
         style={{
           marginTop: '6px',
           padding: '8px',
@@ -248,6 +270,7 @@ function AttachmentView({ msg }: { msg: ChatMessage }) {
       download={name}
       target="_blank"
       rel="noreferrer"
+      onClick={(e) => e.stopPropagation()}
       style={{
         marginTop: '6px',
         padding: '8px 10px',
@@ -280,6 +303,11 @@ function AttachmentView({ msg }: { msg: ChatMessage }) {
 export function BandChat({ currentUserId }: BandChatProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [readsByMessage, setReadsByMessage] = useState<Record<string, MessageReadRow[]>>({})
+  const [reactionsByMessage, setReactionsByMessage] = useState<
+    Record<string, MessageReactionRow[]>
+  >({})
+  const [reactionPickerMsgId, setReactionPickerMsgId] = useState<string | null>(null)
+  const [showComposerEmoji, setShowComposerEmoji] = useState(false)
   const [expandedMessageId, setExpandedMessageId] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
@@ -292,6 +320,7 @@ export function BandChat({ currentUserId }: BandChatProps) {
   const [pushInfo, setPushInfo] = useState<string | null>(null)
   const bottomRef = useRef<HTMLDivElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const draftInputRef = useRef<HTMLInputElement | null>(null)
   const markedReadIdsRef = useRef<Set<string>>(new Set())
 
   const resolveShortNameByUserId = (userId: string): string => {
@@ -308,7 +337,7 @@ export function BandChat({ currentUserId }: BandChatProps) {
   useEffect(() => {
     let active = true
 
-    const loadMessagesAndReads = async () => {
+    const loadMessagesReadsAndReactions = async () => {
       setErrorText(null)
 
       const primary = await supabase
@@ -344,29 +373,44 @@ export function BandChat({ currentUserId }: BandChatProps) {
       const ids = loadedMessages.map((m) => m.id)
       if (ids.length === 0) return
 
-      const readsRes = await supabase
-        .from('message_reads')
-        .select('message_id, user_id, seen_at')
-        .in('message_id', ids)
+      const [readsRes, reactionsRes] = await Promise.all([
+        supabase
+          .from('message_reads')
+          .select('message_id, user_id, seen_at')
+          .in('message_id', ids),
+        supabase
+          .from('message_reactions')
+          .select('id, message_id, user_id, emoji')
+          .in('message_id', ids),
+      ])
 
       if (!active) return
+
       if (readsRes.error) {
         setErrorText(`Nepodarilo sa načítať prečítania: ${readsRes.error.message}`)
-        return
+      } else {
+        const groupedReads: Record<string, MessageReadRow[]> = {}
+        for (const row of (readsRes.data ?? []) as MessageReadRow[]) {
+          if (!groupedReads[row.message_id]) groupedReads[row.message_id] = []
+          groupedReads[row.message_id].push(row)
+          if (row.user_id === currentUserId) {
+            markedReadIdsRef.current.add(row.message_id)
+          }
+        }
+        setReadsByMessage(groupedReads)
       }
 
-      const grouped: Record<string, MessageReadRow[]> = {}
-      for (const row of (readsRes.data ?? []) as MessageReadRow[]) {
-        if (!grouped[row.message_id]) grouped[row.message_id] = []
-        grouped[row.message_id].push(row)
-        if (row.user_id === currentUserId) {
-          markedReadIdsRef.current.add(row.message_id)
+      if (!reactionsRes.error && reactionsRes.data) {
+        const groupedReactions: Record<string, MessageReactionRow[]> = {}
+        for (const row of reactionsRes.data as MessageReactionRow[]) {
+          if (!groupedReactions[row.message_id]) groupedReactions[row.message_id] = []
+          groupedReactions[row.message_id].push(row)
         }
+        setReactionsByMessage(groupedReactions)
       }
-      setReadsByMessage(grouped)
     }
 
-    void loadMessagesAndReads()
+    void loadMessagesReadsAndReactions()
 
     const msgChannel = supabase
       .channel('band-hub-chat-stream')
@@ -413,10 +457,45 @@ export function BandChat({ currentUserId }: BandChatProps) {
       )
       .subscribe()
 
+    const reactionsChannel = supabase
+      .channel('band-hub-chat-reactions')
+      .on(
+        'postgres_changes' as never,
+        { event: 'INSERT', schema: 'public', table: 'message_reactions' } as never,
+        (rawPayload: unknown) => {
+          const payload = rawPayload as { new?: MessageReactionRow }
+          const row = payload.new
+          if (!row?.id || !row?.message_id) return
+          setReactionsByMessage((prev) => {
+            const list = prev[row.message_id] ?? []
+            if (list.some((r) => r.id === row.id)) return prev
+            return { ...prev, [row.message_id]: [...list, row] }
+          })
+        }
+      )
+      .on(
+        'postgres_changes' as never,
+        { event: 'DELETE', schema: 'public', table: 'message_reactions' } as never,
+        (rawPayload: unknown) => {
+          const payload = rawPayload as { old?: { id?: string; message_id?: string } }
+          const oldId = payload.old?.id
+          if (!oldId) return
+          setReactionsByMessage((prev) => {
+            const next: Record<string, MessageReactionRow[]> = {}
+            for (const [msgId, list] of Object.entries(prev)) {
+              next[msgId] = list.filter((r) => r.id !== oldId)
+            }
+            return next
+          })
+        }
+      )
+      .subscribe()
+
     return () => {
       active = false
       void supabase.removeChannel(msgChannel)
       void supabase.removeChannel(readsChannel)
+      void supabase.removeChannel(reactionsChannel)
     }
   }, [currentUserId])
 
@@ -479,6 +558,94 @@ export function BandChat({ currentUserId }: BandChatProps) {
       document.removeEventListener('visibilitychange', onVisibility)
     }
   }, [messages, currentUserId])
+
+  const handleToggleReaction = async (messageId: string, emoji: string) => {
+    setErrorText(null)
+    const currentList = reactionsByMessage[messageId] ?? []
+    const existing = currentList.find(
+      (r) => r.user_id === currentUserId && r.emoji === emoji
+    )
+
+    if (existing) {
+      setReactionsByMessage((prev) => ({
+        ...prev,
+        [messageId]: (prev[messageId] ?? []).filter((r) => r.id !== existing.id),
+      }))
+      const { error } = await supabase
+        .from('message_reactions')
+        .delete()
+        .eq('id', existing.id)
+
+      if (error) {
+        setReactionsByMessage((prev) => ({
+          ...prev,
+          [messageId]: [...(prev[messageId] ?? []), existing],
+        }))
+        setErrorText(`Nepodarilo sa odobrať reakciu: ${error.message}`)
+      }
+      return
+    }
+
+    const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+    const optimisticRow: MessageReactionRow = {
+      id: tempId,
+      message_id: messageId,
+      user_id: currentUserId,
+      emoji,
+    }
+
+    setReactionsByMessage((prev) => ({
+      ...prev,
+      [messageId]: [...(prev[messageId] ?? []), optimisticRow],
+    }))
+
+    const { data, error } = await supabase
+      .from('message_reactions')
+      .insert({
+        message_id: messageId,
+        user_id: currentUserId,
+        emoji,
+      })
+      .select('id, message_id, user_id, emoji')
+      .single()
+
+    if (error) {
+      setReactionsByMessage((prev) => ({
+        ...prev,
+        [messageId]: (prev[messageId] ?? []).filter((r) => r.id !== tempId),
+      }))
+      setErrorText(`Nepodarilo sa pridať reakciu: ${error.message}`)
+      return
+    }
+
+    if (data) {
+      setReactionsByMessage((prev) => ({
+        ...prev,
+        [messageId]: (prev[messageId] ?? []).map((r) =>
+          r.id === tempId ? (data as MessageReactionRow) : r
+        ),
+      }))
+    }
+  }
+
+  const handleInsertComposerEmoji = (emoji: string) => {
+    const input = draftInputRef.current
+    if (!input) {
+      setDraft((prev) => `${prev}${emoji}`)
+      return
+    }
+
+    const start = input.selectionStart ?? draft.length
+    const end = input.selectionEnd ?? draft.length
+    const next = `${draft.slice(0, start)}${emoji}${draft.slice(end)}`
+    setDraft(next)
+
+    requestAnimationFrame(() => {
+      input.focus()
+      const caret = start + emoji.length
+      input.setSelectionRange(caret, caret)
+    })
+  }
 
   const handleEnablePush = async () => {
     if (!currentUserId || pushBusy) return
@@ -566,6 +733,7 @@ export function BandChat({ currentUserId }: BandChatProps) {
       }
 
       setDraft('')
+      setShowComposerEmoji(false)
       clearSelectedFile()
     } catch (err) {
       setErrorText(err instanceof Error ? err.message : 'Nepodarilo sa odoslať správu.')
@@ -651,7 +819,19 @@ export function BandChat({ currentUserId }: BandChatProps) {
           const readers = (readsByMessage[msg.id] ?? []).filter(
             (r) => r.user_id !== msg.user_id
           )
+          const reactions = reactionsByMessage[msg.id] ?? []
+          const groupedReactions = reactions.reduce<
+            Record<string, { count: number; mine: boolean; names: string[] }>
+          >((acc, r) => {
+            const current = acc[r.emoji] ?? { count: 0, mine: false, names: [] }
+            current.count += 1
+            if (r.user_id === currentUserId) current.mine = true
+            current.names.push(resolveShortNameByUserId(r.user_id))
+            acc[r.emoji] = current
+            return acc
+          }, {})
           const isExpanded = expandedMessageId === msg.id
+          const isPickerOpen = reactionPickerMsgId === msg.id
 
           return (
             <div
@@ -700,6 +880,105 @@ export function BandChat({ currentUserId }: BandChatProps) {
                 )}
 
                 <AttachmentView msg={msg} />
+
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  style={{
+                    marginTop: '7px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  {Object.entries(groupedReactions).map(([emoji, info]) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      title={info.names.join(', ')}
+                      onClick={() => void handleToggleReaction(msg.id, emoji)}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        padding: '2px 7px',
+                        borderRadius: '999px',
+                        fontSize: '12px',
+                        color: '#FFFFFF',
+                        cursor: 'pointer',
+                        backgroundColor: info.mine
+                          ? 'rgba(225, 29, 72, 0.34)'
+                          : 'rgba(0, 0, 0, 0.28)',
+                        border: info.mine
+                          ? '1px solid rgba(251, 113, 133, 0.75)'
+                          : '1px solid rgba(255,255,255,0.16)',
+                      }}
+                    >
+                      <span>{emoji}</span>
+                      <span>{info.count}</span>
+                    </button>
+                  ))}
+
+                  <button
+                    type="button"
+                    aria-label="Reagovať na správu"
+                    onClick={() =>
+                      setReactionPickerMsgId((prev) => (prev === msg.id ? null : msg.id))
+                    }
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      width: '24px',
+                      height: '24px',
+                      borderRadius: '999px',
+                      border: '1px solid rgba(255,255,255,0.16)',
+                      backgroundColor: 'rgba(0, 0, 0, 0.25)',
+                      color: 'rgba(255,255,255,0.82)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Smile size={13} />
+                  </button>
+                </div>
+
+                {isPickerOpen && (
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    style={{
+                      marginTop: '6px',
+                      display: 'flex',
+                      gap: '4px',
+                      flexWrap: 'wrap',
+                      padding: '6px',
+                      borderRadius: '10px',
+                      backgroundColor: 'rgba(12, 12, 16, 0.92)',
+                      border: '1px solid rgba(255,255,255,0.16)',
+                    }}
+                  >
+                    {QUICK_EMOJIS.map((emoji) => (
+                      <button
+                        key={emoji}
+                        type="button"
+                        onClick={() => {
+                          void handleToggleReaction(msg.id, emoji)
+                          setReactionPickerMsgId(null)
+                        }}
+                        style={{
+                          background: 'rgba(255,255,255,0.08)',
+                          border: 'none',
+                          borderRadius: '7px',
+                          padding: '4px 6px',
+                          fontSize: '16px',
+                          lineHeight: 1,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {emoji}
+                      </button>
+                    ))}
+                  </div>
+                )}
 
                 <div
                   style={{
@@ -757,6 +1036,36 @@ export function BandChat({ currentUserId }: BandChatProps) {
           borderTop: '1px solid rgba(255,255,255,0.12)',
         }}
       >
+        {showComposerEmoji && (
+          <div
+            style={{
+              display: 'flex',
+              gap: '6px',
+              flexWrap: 'wrap',
+              padding: '8px 14px 0',
+            }}
+          >
+            {QUICK_EMOJIS.map((emoji) => (
+              <button
+                key={emoji}
+                type="button"
+                onClick={() => handleInsertComposerEmoji(emoji)}
+                style={{
+                  background: 'rgba(255,255,255,0.08)',
+                  border: '1px solid rgba(255,255,255,0.14)',
+                  borderRadius: '8px',
+                  padding: '5px 8px',
+                  fontSize: '17px',
+                  lineHeight: 1,
+                  cursor: 'pointer',
+                }}
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+        )}
+
         {selectedFile && (
           <div
             style={{
@@ -827,7 +1136,34 @@ export function BandChat({ currentUserId }: BandChatProps) {
             <Paperclip size={17} />
           </button>
 
+          <button
+            type="button"
+            onClick={() => setShowComposerEmoji((prev) => !prev)}
+            disabled={sending}
+            aria-label="Vložiť emoji"
+            style={{
+              width: '38px',
+              height: '38px',
+              borderRadius: '10px',
+              border: showComposerEmoji
+                ? '1px solid rgba(251, 113, 133, 0.7)'
+                : '1px solid rgba(255,255,255,0.18)',
+              backgroundColor: showComposerEmoji
+                ? 'rgba(225, 29, 72, 0.25)'
+                : 'rgba(255,255,255,0.08)',
+              color: '#FFFFFF',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: sending ? 'not-allowed' : 'pointer',
+              flexShrink: 0,
+            }}
+          >
+            <Smile size={17} />
+          </button>
+
           <input
+            ref={draftInputRef}
             type="text"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
