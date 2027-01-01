@@ -8,7 +8,8 @@ import { BandEvents } from './components/BandEvents'
 import { BandFinances } from './components/BandFinances'
 import { BandRent } from './components/BandRent'
 
-const LOGO_URL = '/icon-192.png'
+const LOGO_URL =
+  'https://www.coldblooded.sk/user/documents/upload/IMG_20260517_202059.png'
 
 const APP_BACKGROUND_STYLE: CSSProperties = {
   color: '#fff',
@@ -21,12 +22,12 @@ const LOGO_WATERMARK_STYLE: CSSProperties = {
   inset: 0,
   pointerEvents: 'none',
   zIndex: 0,
-  backgroundImage: `radial-gradient(circle at center, rgba(225, 29, 72, 0.14) 0%, rgba(9, 9, 11, 0.88) 70%), url("${LOGO_URL}")`,
+  backgroundImage: `radial-gradient(circle at center, rgba(225, 29, 72, 0.16) 0%, rgba(9, 9, 11, 0.78) 72%), url("${LOGO_URL}")`,
   backgroundRepeat: 'no-repeat',
   backgroundPosition: 'center center',
-  backgroundSize: 'min(72vw, 420px)',
-  opacity: 0.22,
-  filter: 'grayscale(15%) contrast(1.08)',
+  backgroundSize: 'min(86vw, 560px)',
+  opacity: 0.34,
+  filter: 'contrast(1.12) saturate(1.15)',
 }
 
 export function App() {
