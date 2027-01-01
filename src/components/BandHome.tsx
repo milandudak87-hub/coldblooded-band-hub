@@ -1,5 +1,15 @@
-import { useEffect, useState } from 'react'
-import { Calendar, MessageSquare, Wallet, ArrowRight, MapPin, Home, Download } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import {
+  Calendar,
+  MessageSquare,
+  Wallet,
+  ArrowRight,
+  MapPin,
+  Home,
+  Download,
+  ChevronLeft,
+  ChevronRight,
+} from 'lucide-react'
 import { supabase } from '../lib/supabase'
 
 export type AppTab = 'home' | 'chat' | 'finances' | 'events' | 'rent'
@@ -9,9 +19,11 @@ interface BandHomeProps {
   unreadMessages: number
 }
 
-interface NextEvent {
+type EventKind = 'gig' | 'rehearsal' | 'studio' | 'other'
+
+interface BandEvent {
   id: string
-  kind: 'gig' | 'rehearsal' | 'studio' | 'other'
+  kind: EventKind
   title: string
   starts_at: string
   location: string | null
@@ -24,6 +36,42 @@ interface BeforeInstallPromptEvent extends Event {
 
 const CARD_BG = 'rgba(18, 18, 22, 0.68)'
 const CARD_BORDER = '1px solid rgba(255, 255, 255, 0.14)'
+
+const WEEKDAYS = ['Po', 'Ut', 'St', 'Št', 'Pi', 'So', 'Ne']
+const MONTHS_SK = [
+  'Január', 'Február', 'Marec', 'Apríl', 'Máj', 'Jún',
+  'Júl', 'August', 'September', 'Október', 'November', 'December',
+]
+
+const KIND_LABELS: Record<EventKind, string> = {
+  gig: 'Koncert',
+  rehearsal: 'Skúška',
+  studio: 'Štúdio',
+  other: 'Udalosť',
+}
+
+const KIND_COLORS: Record<EventKind, { bg: string; border: string; dot: string }> = {
+  gig: {
+    bg: 'rgba(239, 68, 68, 0.24)',
+    border: 'rgba(239, 68, 68, 0.55)',
+    dot: '#EF4444',
+  },
+  rehearsal: {
+    bg: 'rgba(245, 158, 11, 0.22)',
+    border: 'rgba(245, 158, 11, 0.52)',
+    dot: '#F59E0B',
+  },
+  studio: {
+    bg: 'rgba(59, 130, 246, 0.22)',
+    border: 'rgba(59, 130, 246, 0.52)',
+    dot: '#3B82F6',
+  },
+  other: {
+    bg: 'rgba(34, 197, 94, 0.20)',
+    border: 'rgba(34, 197, 94, 0.48)',
+    dot: '#22C55E',
+  },
+}
 
 function formatEur(value: number): string {
   return value.toLocaleString('sk-SK', {
@@ -44,18 +92,25 @@ function formatEventDate(iso: string): string {
   })
 }
 
-const KIND_LABELS: Record<NextEvent['kind'], string> = {
-  gig: 'Koncert',
-  rehearsal: 'Skúška',
-  studio: 'Štúdio',
-  other: 'Udalosť',
+function formatTimeOnly(iso: string): string {
+  return new Date(iso).toLocaleTimeString('sk-SK', {
+    hour: '2-digit',
+    minute: '2-digit',
+  })
 }
 
 export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
+  const today = new Date()
+
   const [balance, setBalance] = useState<number | null>(null)
-  const [nextEvent, setNextEvent] = useState<NextEvent | null>(null)
+  const [nextEvent, setNextEvent] = useState<BandEvent | null>(null)
+  const [monthEvents, setMonthEvents] = useState<BandEvent[]>([])
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null)
   const [isInstalled, setIsInstalled] = useState(false)
+
+  const [viewYear, setViewYear] = useState(today.getFullYear())
+  const [viewMonth, setViewMonth] = useState(today.getMonth()) // 0-11
+  const [selectedDay, setSelectedDay] = useState<number>(today.getDate())
 
   useEffect(() => {
     const standalone =
@@ -85,8 +140,11 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
   useEffect(() => {
     let active = true
 
+    const monthStart = new Date(viewYear, viewMonth, 1, 0, 0, 0, 0).toISOString()
+    const monthEnd = new Date(viewYear, viewMonth + 1, 0, 23, 59, 59, 999).toISOString()
+
     const loadSummary = async () => {
-      const [{ data: txRows }, { data: eventRows }] = await Promise.all([
+      const [{ data: txRows }, { data: nextRows }, { data: calRows }] = await Promise.all([
         supabase.from('band_transactions').select('type, amount'),
         supabase
           .from('band_events')
@@ -94,6 +152,12 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
           .gte('starts_at', new Date().toISOString())
           .order('starts_at', { ascending: true })
           .limit(1),
+        supabase
+          .from('band_events')
+          .select('id, kind, title, starts_at, location')
+          .gte('starts_at', monthStart)
+          .lte('starts_at', monthEnd)
+          .order('starts_at', { ascending: true }),
       ])
 
       if (!active) return
@@ -107,17 +171,14 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
         setBalance(sum)
       }
 
-      if (eventRows && eventRows.length > 0) {
-        setNextEvent(eventRows[0] as NextEvent)
-      } else {
-        setNextEvent(null)
-      }
+      setNextEvent(nextRows && nextRows.length > 0 ? (nextRows[0] as BandEvent) : null)
+      setMonthEvents((calRows as BandEvent[]) ?? [])
     }
 
     void loadSummary()
 
     const channel = supabase
-      .channel('band-hub-home-summary')
+      .channel(`band-hub-home-summary-${viewYear}-${viewMonth}`)
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'band_transactions' },
@@ -134,7 +195,21 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
       active = false
       void supabase.removeChannel(channel)
     }
-  }, [])
+  }, [viewYear, viewMonth])
+
+  const { leadingBlanks, daysInMonth, eventsByDay } = useMemo(() => {
+    const firstWeekday = new Date(viewYear, viewMonth, 1).getDay()
+    const leading = (firstWeekday + 6) % 7 // Po=0 ... Ne=6
+    const days = new Date(viewYear, viewMonth + 1, 0).getDate()
+
+    const map: Record<number, BandEvent[]> = {}
+    for (const ev of monthEvents) {
+      const d = new Date(ev.starts_at).getDate()
+      map[d] = map[d] ? [...map[d], ev] : [ev]
+    }
+
+    return { leadingBlanks: leading, daysInMonth: days, eventsByDay: map }
+  }, [monthEvents, viewYear, viewMonth])
 
   const handleInstallClick = async () => {
     if (!installPrompt) return
@@ -142,6 +217,21 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
     await installPrompt.userChoice
     setInstallPrompt(null)
   }
+
+  const shiftMonth = (delta: -1 | 1) => {
+    const nextDate = new Date(viewYear, viewMonth + delta, 1)
+    const nextY = nextDate.getFullYear()
+    const nextM = nextDate.getMonth()
+    setViewYear(nextY)
+    setViewMonth(nextM)
+    if (nextY === today.getFullYear() && nextM === today.getMonth()) {
+      setSelectedDay(today.getDate())
+    } else {
+      setSelectedDay(1)
+    }
+  }
+
+  const selectedEvents = eventsByDay[selectedDay] ?? []
 
   return (
     <div
@@ -267,8 +357,7 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
           style={{
             textAlign: 'left',
             backgroundColor: CARD_BG,
-            border:
-              unreadMessages > 0 ? '1px solid rgba(239, 68, 68, 0.5)' : CARD_BORDER,
+            border: unreadMessages > 0 ? '1px solid rgba(239, 68, 68, 0.5)' : CARD_BORDER,
             borderRadius: '14px',
             padding: '14px',
             color: '#FFFFFF',
@@ -432,6 +521,288 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
           </div>
         )}
       </button>
+
+      {/* Mesačný plánovač v štýle nástennej tabule */}
+      <section
+        style={{
+          backgroundColor: CARD_BG,
+          border: CARD_BORDER,
+          borderRadius: '14px',
+          overflow: 'hidden',
+          boxShadow: '0 8px 22px rgba(0, 0, 0, 0.28)',
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '11px 14px',
+            background: 'linear-gradient(90deg, rgba(127, 29, 29, 0.55) 0%, rgba(18, 18, 22, 0.9) 100%)',
+            borderBottom: '1px solid rgba(255, 255, 255, 0.12)',
+          }}
+        >
+          <div>
+            <div
+              style={{
+                fontSize: '10px',
+                fontWeight: 800,
+                letterSpacing: '0.12em',
+                textTransform: 'uppercase',
+                color: '#F87171',
+              }}
+            >
+              Mesačný plánovač
+            </div>
+            <div style={{ fontSize: '16px', fontWeight: 800, color: '#FFFFFF' }}>
+              {MONTHS_SK[viewMonth]} {viewYear}
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <button
+              type="button"
+              aria-label="Predchádzajúci mesiac"
+              onClick={() => shiftMonth(-1)}
+              style={{
+                width: '30px',
+                height: '30px',
+                borderRadius: '8px',
+                border: '1px solid rgba(255, 255, 255, 0.18)',
+                backgroundColor: 'rgba(0, 0, 0, 0.35)',
+                color: '#FFFFFF',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+              }}
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <button
+              type="button"
+              aria-label="Ďalší mesiac"
+              onClick={() => shiftMonth(1)}
+              style={{
+                width: '30px',
+                height: '30px',
+                borderRadius: '8px',
+                border: '1px solid rgba(255, 255, 255, 0.18)',
+                backgroundColor: 'rgba(0, 0, 0, 0.35)',
+                color: '#FFFFFF',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+              }}
+            >
+              <ChevronRight size={16} />
+            </button>
+          </div>
+        </div>
+
+        {/* Hlavička dní Po–Ne */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
+            backgroundColor: 'rgba(127, 29, 29, 0.72)',
+            borderBottom: '1px solid rgba(255, 255, 255, 0.12)',
+          }}
+        >
+          {WEEKDAYS.map((day, idx) => (
+            <div
+              key={day}
+              style={{
+                padding: '6px 2px',
+                textAlign: 'center',
+                fontSize: '11px',
+                fontWeight: 800,
+                letterSpacing: '0.06em',
+                textTransform: 'uppercase',
+                color: '#FFFFFF',
+                borderRight: idx < 6 ? '1px solid rgba(255, 255, 255, 0.12)' : 'none',
+              }}
+            >
+              {day}
+            </div>
+          ))}
+        </div>
+
+        {/* Mriežka dní */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
+            backgroundColor: 'rgba(10, 10, 13, 0.55)',
+          }}
+        >
+          {Array.from({ length: leadingBlanks }).map((_, i) => (
+            <div
+              key={`blank-${i}`}
+              style={{
+                minHeight: '54px',
+                backgroundColor: 'rgba(255, 255, 255, 0.02)',
+                borderRight: '1px solid rgba(255, 255, 255, 0.08)',
+                borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+              }}
+            />
+          ))}
+
+          {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((day) => {
+            const dayEvents = eventsByDay[day] ?? []
+            const isToday =
+              viewYear === today.getFullYear() &&
+              viewMonth === today.getMonth() &&
+              day === today.getDate()
+            const isSelected = selectedDay === day
+
+            return (
+              <button
+                key={day}
+                type="button"
+                onClick={() => setSelectedDay(day)}
+                style={{
+                  minHeight: '54px',
+                  padding: '4px',
+                  textAlign: 'left',
+                  color: '#FFFFFF',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '3px',
+                  backgroundColor: isSelected
+                    ? 'rgba(127, 29, 29, 0.32)'
+                    : 'transparent',
+                  border: 'none',
+                  borderRight: '1px solid rgba(255, 255, 255, 0.08)',
+                  borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+                  boxShadow: isSelected ? 'inset 0 0 0 1px rgba(239, 68, 68, 0.6)' : 'none',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span
+                    style={{
+                      minWidth: '18px',
+                      height: '18px',
+                      padding: '0 3px',
+                      borderRadius: '4px',
+                      fontSize: '10.5px',
+                      fontWeight: 800,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      backgroundColor: isToday ? '#EF4444' : 'rgba(255, 255, 255, 0.1)',
+                      color: '#FFFFFF',
+                    }}
+                  >
+                    {day}
+                  </span>
+
+                  {dayEvents.length > 0 && (
+                    <span style={{ display: 'inline-flex', gap: '2px' }}>
+                      {dayEvents.slice(0, 3).map((ev) => (
+                        <span
+                          key={ev.id}
+                          style={{
+                            width: '5px',
+                            height: '5px',
+                            borderRadius: '999px',
+                            backgroundColor: KIND_COLORS[ev.kind].dot,
+                          }}
+                        />
+                      ))}
+                    </span>
+                  )}
+                </div>
+
+                {dayEvents.slice(0, 1).map((ev) => {
+                  const palette = KIND_COLORS[ev.kind]
+                  return (
+                    <div
+                      key={ev.id}
+                      style={{
+                        fontSize: '9.5px',
+                        fontWeight: 700,
+                        lineHeight: 1.15,
+                        padding: '2px 4px',
+                        borderRadius: '4px',
+                        backgroundColor: palette.bg,
+                        border: `1px solid ${palette.border}`,
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                    >
+                      {ev.title}
+                    </div>
+                  )
+                })}
+              </button>
+            )
+          })}
+        </div>
+
+        {/* Legenda + udalosti zvoleného dňa */}
+        <div
+          style={{
+            padding: '10px 14px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '8px',
+            backgroundColor: 'rgba(0, 0, 0, 0.25)',
+          }}
+        >
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', fontSize: '11px', color: 'var(--text-secondary)' }}>
+            {(['gig', 'rehearsal', 'studio', 'other'] as EventKind[]).map((k) => (
+              <span key={k} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                <span
+                  style={{
+                    width: '8px',
+                    height: '8px',
+                    borderRadius: '2px',
+                    backgroundColor: KIND_COLORS[k].dot,
+                  }}
+                />
+                {KIND_LABELS[k]}
+              </span>
+            ))}
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+            <div style={{ fontSize: '12.5px', color: '#FFFFFF' }}>
+              <strong style={{ color: '#F87171' }}>
+                {selectedDay}. {MONTHS_SK[viewMonth]}:
+              </strong>{' '}
+              {selectedEvents.length > 0 ? (
+                selectedEvents.map((ev) => (
+                  <span key={ev.id} style={{ marginRight: '8px' }}>
+                    {formatTimeOnly(ev.starts_at)} · {KIND_LABELS[ev.kind]}: {ev.title}
+                  </span>
+                ))
+              ) : (
+                <span style={{ color: 'var(--text-secondary)' }}>žiadne termíny</span>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('events')}
+              style={{
+                background: 'none',
+                border: 'none',
+                color: '#F87171',
+                fontSize: '12px',
+                fontWeight: 700,
+                cursor: 'pointer',
+                flexShrink: 0,
+              }}
+            >
+              Spravovať
+            </button>
+          </div>
+        </div>
+      </section>
     </div>
   )
 }
