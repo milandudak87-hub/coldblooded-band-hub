@@ -22,12 +22,12 @@ const LOGO_WATERMARK_STYLE: CSSProperties = {
   inset: 0,
   pointerEvents: 'none',
   zIndex: 0,
-  backgroundImage: `radial-gradient(circle at center, rgba(225, 29, 72, 0.16) 0%, rgba(9, 9, 11, 0.78) 72%), url("${LOGO_URL}")`,
+  backgroundImage: `radial-gradient(circle at center, rgba(9, 9, 11, 0.12) 25%, rgba(9, 9, 11, 0.96) 85%), url("${LOGO_URL}")`,
   backgroundRepeat: 'no-repeat',
   backgroundPosition: 'center center',
-  backgroundSize: 'min(86vw, 560px)',
-  opacity: 0.34,
-  filter: 'contrast(1.12) saturate(1.15)',
+  backgroundSize: 'min(82vw, 520px)',
+  opacity: 0.18,
+  filter: 'contrast(1.06) saturate(1.1)',
 }
 
 export function App() {
