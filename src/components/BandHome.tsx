@@ -7,6 +7,7 @@ import {
   MapPin,
   Home,
   Package,
+  ShoppingBag,
   Download,
   ChevronLeft,
   ChevronRight,
@@ -15,7 +16,7 @@ import {
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 
-export type AppTab = 'home' | 'chat' | 'finances' | 'events' | 'rent' | 'merch'
+export type AppTab = 'home' | 'chat' | 'finances' | 'events' | 'rent' | 'merch' | 'sales'
 
 interface BandHomeProps {
   onNavigate: (tab: AppTab) => void
@@ -32,6 +33,12 @@ interface BandEvent {
   starts_at: string
   location: string | null
   note: string | null
+}
+
+interface LastSaleSummary {
+  event_title: string
+  total_pieces: number
+  total_eur: number
 }
 
 interface BeforeInstallPromptEvent extends Event {
@@ -117,6 +124,7 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
   const [balance, setBalance] = useState<number | null>(null)
   const [merchPieces, setMerchPieces] = useState<number | null>(null)
   const [merchLowCount, setMerchLowCount] = useState<number>(0)
+  const [lastSale, setLastSale] = useState<LastSaleSummary | null>(null)
   const [nextEvent, setNextEvent] = useState<BandEvent | null>(null)
   const [monthEvents, setMonthEvents] = useState<BandEvent[]>([])
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null)
@@ -160,15 +168,24 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
     const loadSummary = async () => {
       const nowIso = new Date().toISOString()
 
-      const [{ data: txRows }, { data: evRows, error: evErr }, { data: merchRows }] =
-        await Promise.all([
-          supabase.from('band_transactions').select('type, amount'),
-          supabase
-            .from('events')
-            .select('*')
-            .order('event_date', { ascending: true }),
-          supabase.from('merch_items').select('stock_qty, min_stock'),
-        ])
+      const [
+        { data: txRows },
+        { data: evRows, error: evErr },
+        { data: merchRows },
+        { data: saleRows },
+      ] = await Promise.all([
+        supabase.from('band_transactions').select('type, amount'),
+        supabase
+          .from('events')
+          .select('*')
+          .order('event_date', { ascending: true }),
+        supabase.from('merch_items').select('stock_qty, min_stock'),
+        supabase
+          .from('concert_sales')
+          .select('event_title, total_pieces, total_eur')
+          .order('created_at', { ascending: false })
+          .limit(1),
+      ])
 
       if (!active) return
 
@@ -192,6 +209,21 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
         }
         setMerchPieces(pieces)
         setMerchLowCount(low)
+      }
+
+      if (saleRows && saleRows.length > 0) {
+        const s = saleRows[0] as {
+          event_title: string
+          total_pieces: number | string
+          total_eur: number | string
+        }
+        setLastSale({
+          event_title: s.event_title,
+          total_pieces: Number(s.total_pieces) || 0,
+          total_eur: Number(s.total_eur) || 0,
+        })
+      } else {
+        setLastSale(null)
       }
 
       let normalizedEvents: BandEvent[] = []
@@ -263,6 +295,11 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'merch_items' },
+        () => void loadSummary(),
+      )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'concert_sales' },
         () => void loadSummary(),
       )
       .subscribe()
@@ -855,7 +892,65 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
         </div>
       </section>
 
-      {/* 3. Nájom a Sklad */}
+      {/* 3. Predaj na koncerte */}
+      <button
+        type="button"
+        onClick={() => onNavigate('sales')}
+        style={{
+          flexShrink: 0,
+          textAlign: 'left',
+          background:
+            'linear-gradient(135deg, rgba(153, 27, 27, 0.34) 0%, rgba(18, 18, 22, 0.88) 70%)',
+          border: '1px solid rgba(239, 68, 68, 0.5)',
+          borderRadius: '14px',
+          padding: '14px 16px',
+          color: '#FFFFFF',
+          cursor: 'pointer',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: '10px',
+          boxShadow: '0 8px 22px rgba(0, 0, 0, 0.3)',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '11px', minWidth: 0 }}>
+          <span
+            style={{
+              width: '34px',
+              height: '34px',
+              borderRadius: '10px',
+              backgroundColor: 'rgba(239, 68, 68, 0.2)',
+              border: '1px solid rgba(239, 68, 68, 0.45)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            <ShoppingBag size={17} color="#EF4444" />
+          </span>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 800, fontSize: '14.5px' }}>Predaj / Koncert</div>
+            <div
+              style={{
+                fontSize: '11.5px',
+                color: 'var(--text-secondary)',
+                marginTop: '1px',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {lastSale
+                ? `Posledná uzávierka: ${lastSale.event_title} · ${lastSale.total_pieces} ks · ${formatEur(lastSale.total_eur)}`
+                : 'Odpis merchu po kategóriách a uzávierka do kasy'}
+            </div>
+          </div>
+        </div>
+        <ArrowRight size={16} color="#F87171" style={{ flexShrink: 0 }} />
+      </button>
+
+      {/* 4. Nájom a Sklad */}
       <div
         style={{
           flexShrink: 0,
@@ -954,7 +1049,7 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
         </button>
       </div>
 
-      {/* 4. Kasa a chat */}
+      {/* 5. Kasa a chat */}
       <div
         style={{
           flexShrink: 0,
