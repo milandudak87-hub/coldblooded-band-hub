@@ -20,6 +20,11 @@ interface RentRow {
   paid_at: string | null
 }
 
+interface MonthPeriod {
+  year: number
+  month: number
+}
+
 const ADMIN_USER_ID = 'ef147703-7091-4d10-91db-36f7d837e4e6'
 const MONTHLY_RENT_TOTAL_EUR = 100
 const MEMBER_COUNT = 3
@@ -89,7 +94,9 @@ const MONTH_NAMES = [
   'December',
 ]
 
-const ORDERED_MONTHS = [12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]
+function periodKey(year: number, month: number): string {
+  return `${year}-${month}`
+}
 
 function clampDueDay(year: number, month: number, day: number): number {
   const maxDay = new Date(year, month, 0).getDate()
@@ -100,7 +107,7 @@ function shiftMonthPeriod(
   year: number,
   month: number,
   deltaMonths: number
-): { year: number; month: number } {
+): MonthPeriod {
   const total = year * 12 + (month - 1) + deltaMonths
   const nextYear = Math.floor(total / 12)
   const nextMonth = (total % 12) + 1
@@ -125,9 +132,9 @@ export function BandRent({ currentUserId }: BandRentProps) {
   const [year, setYear] = useState<number>(currentYear)
   const [rows, setRows] = useState<RentRow[]>([])
   const [amountDrafts, setAmountDrafts] = useState<Record<string, string>>({})
-  const [expandedMonths, setExpandedMonths] = useState<Record<number, boolean>>(() => ({
-    [currentMonth]: true,
-    [previousPeriod.month]: true,
+  const [expandedPeriods, setExpandedPeriods] = useState<Record<string, boolean>>(() => ({
+    [periodKey(currentYear, currentMonth)]: true,
+    [periodKey(previousPeriod.year, previousPeriod.month)]: true,
   }))
   const [loading, setLoading] = useState(true)
   const [savingKey, setSavingKey] = useState<string | null>(null)
@@ -151,6 +158,27 @@ export function BandRent({ currentUserId }: BandRentProps) {
       { year, month: 12, tag: 'Dec' },
     ]
   }, [year, currentYear, currentMonth, previousPeriod, nextPeriod])
+
+  const orderedPeriods = useMemo<MonthPeriod[]>(() => {
+    if (year === currentYear) {
+      const list: MonthPeriod[] = [
+        { year: currentYear, month: currentMonth },
+        { year: previousPeriod.year, month: previousPeriod.month },
+      ]
+      const seen = new Set(list.map((p) => periodKey(p.year, p.month)))
+
+      for (let m = 12; m >= 1; m -= 1) {
+        const key = periodKey(year, m)
+        if (!seen.has(key)) {
+          seen.add(key)
+          list.push({ year, month: m })
+        }
+      }
+      return list
+    }
+
+    return [12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((m) => ({ year, month: m }))
+  }, [year, currentYear, currentMonth, previousPeriod])
 
   const loadRowsForView = async (targetYear: number) => {
     setLoading(true)
@@ -222,7 +250,7 @@ export function BandRent({ currentUserId }: BandRentProps) {
   }
 
   useEffect(() => {
-    loadRowsForView(year)
+    void loadRowsForView(year)
 
     const channel = supabase
       .channel(`band-rent-${year}`)
@@ -230,13 +258,13 @@ export function BandRent({ currentUserId }: BandRentProps) {
         'postgres_changes',
         { event: '*', schema: 'public', table: 'band_rent_payments' },
         () => {
-          loadRowsForView(year)
+          void loadRowsForView(year)
         }
       )
       .subscribe()
 
     return () => {
-      supabase.removeChannel(channel)
+      void supabase.removeChannel(channel)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [year, isAdmin])
@@ -270,8 +298,9 @@ export function BandRent({ currentUserId }: BandRentProps) {
     return { totalSlots, paidSlots, paidAmount, totalAmount }
   }, [rowMap, year])
 
-  const toggleMonth = (month: number) => {
-    setExpandedMonths((prev) => ({ ...prev, [month]: !prev[month] }))
+  const togglePeriod = (targetYear: number, month: number) => {
+    const key = periodKey(targetYear, month)
+    setExpandedPeriods((prev) => ({ ...prev, [key]: !prev[key] }))
   }
 
   const upsertRow = async (
@@ -341,9 +370,9 @@ export function BandRent({ currentUserId }: BandRentProps) {
   return (
     <div
       style={{
-        height: '100%',
-        overflowY: 'auto',
+        minHeight: '100%',
         padding: '10px',
+        paddingBottom: '88px',
         display: 'flex',
         flexDirection: 'column',
         gap: '8px',
@@ -412,7 +441,10 @@ export function BandRent({ currentUserId }: BandRentProps) {
                 type="button"
                 onClick={() => {
                   setYear(period.year)
-                  setExpandedMonths((prev) => ({ ...prev, [period.month]: true }))
+                  setExpandedPeriods((prev) => ({
+                    ...prev,
+                    [periodKey(period.year, period.month)]: true,
+                  }))
                 }}
                 style={{
                   borderRadius: '10px',
@@ -484,23 +516,25 @@ export function BandRent({ currentUserId }: BandRentProps) {
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-          {ORDERED_MONTHS.map((month) => {
-            const isOpen = Boolean(expandedMonths[month])
+          {orderedPeriods.map((period) => {
+            const pKey = periodKey(period.year, period.month)
+            const isOpen = Boolean(expandedPeriods[pKey])
             const monthPaidCount = MEMBERS.filter(
-              (m) => rowMap.get(`${year}-${month}-${m.key}`)?.paid
+              (m) => rowMap.get(`${period.year}-${period.month}-${m.key}`)?.paid
             ).length
             const monthSum = MEMBERS.reduce((sum, m) => {
-              const r = rowMap.get(`${year}-${month}-${m.key}`)
+              const r = rowMap.get(`${period.year}-${period.month}-${m.key}`)
               return sum + (Number(r?.amount ?? m.defaultAmount) || 0)
             }, 0)
 
-            const isPrev = year === previousPeriod.year && month === previousPeriod.month
-            const isCurr = year === currentYear && month === currentMonth
-            const isNext = year === nextPeriod.year && month === nextPeriod.month
+            const isPrev =
+              period.year === previousPeriod.year && period.month === previousPeriod.month
+            const isCurr = period.year === currentYear && period.month === currentMonth
+            const isNext = period.year === nextPeriod.year && period.month === nextPeriod.month
 
             return (
               <div
-                key={month}
+                key={pKey}
                 style={{
                   backgroundColor: 'rgba(14, 14, 18, 0.64)',
                   border: isPrev
@@ -516,7 +550,7 @@ export function BandRent({ currentUserId }: BandRentProps) {
               >
                 <button
                   type="button"
-                  onClick={() => toggleMonth(month)}
+                  onClick={() => togglePeriod(period.year, period.month)}
                   style={{
                     width: '100%',
                     padding: '9px 11px',
@@ -532,7 +566,10 @@ export function BandRent({ currentUserId }: BandRentProps) {
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
                     {isOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
-                    <span style={{ fontWeight: 800, fontSize: '13px' }}>{MONTH_NAMES[month - 1]}</span>
+                    <span style={{ fontWeight: 800, fontSize: '13px' }}>
+                      {MONTH_NAMES[period.month - 1]}
+                      {period.year !== year ? ` ${period.year}` : ''}
+                    </span>
                     {(isPrev || isCurr || isNext) && (
                       <span
                         style={{
@@ -581,7 +618,7 @@ export function BandRent({ currentUserId }: BandRentProps) {
                     }}
                   >
                     {MEMBERS.map((member) => {
-                      const key = `${year}-${month}-${member.key}`
+                      const key = `${period.year}-${period.month}-${member.key}`
                       const row = rowMap.get(key)
                       const paid = Boolean(row?.paid)
                       const dueDay = row?.due_day ?? member.defaultDueDay
@@ -612,7 +649,7 @@ export function BandRent({ currentUserId }: BandRentProps) {
                               {member.name}
                             </div>
                             <div style={{ fontSize: '10px', opacity: 0.72 }}>
-                              {String(dueDay).padStart(2, '0')}.{String(month).padStart(2, '0')}.
+                              {String(dueDay).padStart(2, '0')}.{String(period.month).padStart(2, '0')}.
                             </div>
                           </div>
 
@@ -624,7 +661,7 @@ export function BandRent({ currentUserId }: BandRentProps) {
                               value={dueDay}
                               disabled={busy}
                               onChange={(e) =>
-                                upsertRow(year, month, member.key, {
+                                upsertRow(period.year, period.month, member.key, {
                                   due_day: Number(e.target.value),
                                 })
                               }
@@ -661,7 +698,7 @@ export function BandRent({ currentUserId }: BandRentProps) {
                                 const safeAmount =
                                   Number.isFinite(parsed) && parsed >= 0 ? parsed : 0
                                 if (safeAmount !== amount) {
-                                  upsertRow(year, month, member.key, { amount: safeAmount })
+                                  upsertRow(period.year, period.month, member.key, { amount: safeAmount })
                                 }
                               }}
                               aria-label={`Suma ${member.name}`}
@@ -685,7 +722,9 @@ export function BandRent({ currentUserId }: BandRentProps) {
                           <button
                             type="button"
                             disabled={!isAdmin || busy}
-                            onClick={() => upsertRow(year, month, member.key, { paid: !paid })}
+                            onClick={() =>
+                              upsertRow(period.year, period.month, member.key, { paid: !paid })
+                            }
                             aria-label={paid ? 'Označiť ako nezaplatené' : 'Označiť ako zaplatené'}
                             style={{
                               width: '32px',
