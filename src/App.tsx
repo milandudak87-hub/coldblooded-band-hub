@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { Home, MessageSquare, Wallet, Calendar, LogOut } from 'lucide-react'
 import { supabase } from './lib/supabase'
@@ -7,6 +7,17 @@ import { BandChat } from './components/BandChat'
 import { BandEvents } from './components/BandEvents'
 import { BandFinances } from './components/BandFinances'
 import { BandRent } from './components/BandRent'
+
+const APP_BACKGROUND_STYLE: CSSProperties = {
+  color: '#fff',
+  backgroundColor: '#09090b',
+  backgroundImage:
+    'linear-gradient(180deg, rgba(9,9,11,0.72) 0%, rgba(9,9,11,0.88) 100%), url("/bg-coldblooded.jpg")',
+  backgroundSize: 'cover',
+  backgroundPosition: 'center',
+  backgroundRepeat: 'no-repeat',
+  backgroundAttachment: 'fixed',
+}
 
 export function App() {
   const [session, setSession] = useState<Session | null>(null)
@@ -131,7 +142,14 @@ export function App() {
 
   if (loading) {
     return (
-      <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', color: '#fff' }}>
+      <div
+        style={{
+          ...APP_BACKGROUND_STYLE,
+          minHeight: '100dvh',
+          display: 'grid',
+          placeItems: 'center',
+        }}
+      >
         Načítavam…
       </div>
     )
@@ -139,7 +157,15 @@ export function App() {
 
   if (!session) {
     return (
-      <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: '16px' }}>
+      <div
+        style={{
+          ...APP_BACKGROUND_STYLE,
+          minHeight: '100dvh',
+          display: 'grid',
+          placeItems: 'center',
+          padding: '16px',
+        }}
+      >
         <form
           onSubmit={(e) => void handleSignIn(e)}
           style={{
@@ -186,7 +212,14 @@ export function App() {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100dvh', color: '#fff' }}>
+    <div
+      style={{
+        ...APP_BACKGROUND_STYLE,
+        display: 'flex',
+        flexDirection: 'column',
+        height: '100dvh',
+      }}
+    >
       <header
         style={{
           display: 'flex',
