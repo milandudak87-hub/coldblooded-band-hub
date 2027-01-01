@@ -250,6 +250,7 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
         gap: '12px',
       }}
     >
+      {/* 1. Vitajte */}
       <div
         style={{
           flexShrink: 0,
@@ -309,165 +310,7 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
         )}
       </div>
 
-      <div
-        style={{
-          flexShrink: 0,
-          display: 'grid',
-          gridTemplateColumns: '1fr 1fr',
-          gap: '10px',
-        }}
-      >
-        <button
-          type="button"
-          onClick={() => onNavigate('finances')}
-          style={{
-            textAlign: 'left',
-            backgroundColor: CARD_BG,
-            border: CARD_BORDER,
-            borderRadius: '14px',
-            padding: '14px',
-            color: '#FFFFFF',
-            cursor: 'pointer',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '6px',
-            boxShadow: '0 6px 18px rgba(0, 0, 0, 0.25)',
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span
-              style={{
-                width: '30px',
-                height: '30px',
-                borderRadius: '9px',
-                backgroundColor: 'rgba(34, 197, 94, 0.14)',
-                border: '1px solid rgba(34, 197, 94, 0.3)',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Wallet size={16} color="#22C55E" />
-            </span>
-            <ArrowRight size={15} color="var(--text-secondary)" />
-          </div>
-          <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
-            Kapelná kasa
-          </div>
-          <div
-            style={{
-              fontSize: '19px',
-              fontWeight: 800,
-              color: balance !== null && balance < 0 ? '#F87171' : '#FFFFFF',
-            }}
-          >
-            {balance === null ? '...' : formatEur(balance)}
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigate('chat')}
-          style={{
-            textAlign: 'left',
-            backgroundColor: CARD_BG,
-            border: unreadMessages > 0 ? '1px solid rgba(239, 68, 68, 0.5)' : CARD_BORDER,
-            borderRadius: '14px',
-            padding: '14px',
-            color: '#FFFFFF',
-            cursor: 'pointer',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '6px',
-            boxShadow: '0 6px 18px rgba(0, 0, 0, 0.25)',
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span
-              style={{
-                width: '30px',
-                height: '30px',
-                borderRadius: '9px',
-                backgroundColor: 'rgba(239, 68, 68, 0.15)',
-                border: '1px solid rgba(239, 68, 68, 0.32)',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <MessageSquare size={16} color="#EF4444" />
-            </span>
-            {unreadMessages > 0 ? (
-              <span
-                style={{
-                  backgroundColor: '#EF4444',
-                  color: '#FFFFFF',
-                  fontSize: '11px',
-                  fontWeight: 800,
-                  borderRadius: '999px',
-                  padding: '2px 7px',
-                }}
-              >
-                {unreadMessages}
-              </span>
-            ) : (
-              <ArrowRight size={15} color="var(--text-secondary)" />
-            )}
-          </div>
-          <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
-            Chat kapely
-          </div>
-          <div style={{ fontSize: '16px', fontWeight: 800 }}>
-            {unreadMessages > 0 ? `${unreadMessages} nové` : 'Otvoriť chat'}
-          </div>
-        </button>
-      </div>
-
-      <button
-        type="button"
-        onClick={() => onNavigate('rent')}
-        style={{
-          flexShrink: 0,
-          textAlign: 'left',
-          backgroundColor: CARD_BG,
-          border: CARD_BORDER,
-          borderRadius: '14px',
-          padding: '13px 15px',
-          color: '#FFFFFF',
-          cursor: 'pointer',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: '12px',
-          boxShadow: '0 6px 18px rgba(0, 0, 0, 0.25)',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
-          <span
-            style={{
-              width: '34px',
-              height: '34px',
-              borderRadius: '10px',
-              backgroundColor: 'rgba(239, 68, 68, 0.14)',
-              border: '1px solid rgba(239, 68, 68, 0.3)',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-            }}
-          >
-            <Home size={17} color="#EF4444" />
-          </span>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontWeight: 700, fontSize: '14.5px' }}>Nájom (rok / mesiace)</div>
-            <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '1px' }}>
-              100 € / mesiac · 33,33 € podiel
-            </div>
-          </div>
-        </div>
-        <ArrowRight size={16} color="var(--text-secondary)" style={{ flexShrink: 0 }} />
-      </button>
-
+      {/* 2. Kalendár / plánovač */}
       <button
         type="button"
         onClick={() => onNavigate('events')}
@@ -830,6 +673,167 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
           </div>
         </div>
       </section>
+
+      {/* 3. Nájom */}
+      <button
+        type="button"
+        onClick={() => onNavigate('rent')}
+        style={{
+          flexShrink: 0,
+          textAlign: 'left',
+          backgroundColor: CARD_BG,
+          border: CARD_BORDER,
+          borderRadius: '14px',
+          padding: '13px 15px',
+          color: '#FFFFFF',
+          cursor: 'pointer',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: '12px',
+          boxShadow: '0 6px 18px rgba(0, 0, 0, 0.25)',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+          <span
+            style={{
+              width: '34px',
+              height: '34px',
+              borderRadius: '10px',
+              backgroundColor: 'rgba(239, 68, 68, 0.14)',
+              border: '1px solid rgba(239, 68, 68, 0.3)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            <Home size={17} color="#EF4444" />
+          </span>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 700, fontSize: '14.5px' }}>Nájom (rok / mesiace)</div>
+            <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '1px' }}>
+              100 € / mesiac · 33,33 € podiel
+            </div>
+          </div>
+        </div>
+        <ArrowRight size={16} color="var(--text-secondary)" style={{ flexShrink: 0 }} />
+      </button>
+
+      {/* 4. Kasa a chat */}
+      <div
+        style={{
+          flexShrink: 0,
+          display: 'grid',
+          gridTemplateColumns: '1fr 1fr',
+          gap: '10px',
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => onNavigate('finances')}
+          style={{
+            textAlign: 'left',
+            backgroundColor: CARD_BG,
+            border: CARD_BORDER,
+            borderRadius: '14px',
+            padding: '14px',
+            color: '#FFFFFF',
+            cursor: 'pointer',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '6px',
+            boxShadow: '0 6px 18px rgba(0, 0, 0, 0.25)',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span
+              style={{
+                width: '30px',
+                height: '30px',
+                borderRadius: '9px',
+                backgroundColor: 'rgba(34, 197, 94, 0.14)',
+                border: '1px solid rgba(34, 197, 94, 0.3)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Wallet size={16} color="#22C55E" />
+            </span>
+            <ArrowRight size={15} color="var(--text-secondary)" />
+          </div>
+          <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+            Kapelná kasa
+          </div>
+          <div
+            style={{
+              fontSize: '19px',
+              fontWeight: 800,
+              color: balance !== null && balance < 0 ? '#F87171' : '#FFFFFF',
+            }}
+          >
+            {balance === null ? '...' : formatEur(balance)}
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('chat')}
+          style={{
+            textAlign: 'left',
+            backgroundColor: CARD_BG,
+            border: unreadMessages > 0 ? '1px solid rgba(239, 68, 68, 0.5)' : CARD_BORDER,
+            borderRadius: '14px',
+            padding: '14px',
+            color: '#FFFFFF',
+            cursor: 'pointer',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '6px',
+            boxShadow: '0 6px 18px rgba(0, 0, 0, 0.25)',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span
+              style={{
+                width: '30px',
+                height: '30px',
+                borderRadius: '9px',
+                backgroundColor: 'rgba(239, 68, 68, 0.15)',
+                border: '1px solid rgba(239, 68, 68, 0.32)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <MessageSquare size={16} color="#EF4444" />
+            </span>
+            {unreadMessages > 0 ? (
+              <span
+                style={{
+                  backgroundColor: '#EF4444',
+                  color: '#FFFFFF',
+                  fontSize: '11px',
+                  fontWeight: 800,
+                  borderRadius: '999px',
+                  padding: '2px 7px',
+                }}
+              >
+                {unreadMessages}
+              </span>
+            ) : (
+              <ArrowRight size={15} color="var(--text-secondary)" />
+            )}
+          </div>
+          <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+            Chat kapely
+          </div>
+          <div style={{ fontSize: '16px', fontWeight: 800 }}>
+            {unreadMessages > 0 ? `${unreadMessages} nové` : 'Otvoriť chat'}
+          </div>
+        </button>
+      </div>
     </div>
   )
 }
