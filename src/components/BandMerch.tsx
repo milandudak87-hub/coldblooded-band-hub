@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   AlertTriangle,
   Check,
+  ChevronDown,
+  ChevronUp,
   Minus,
   Package,
   Pencil,
@@ -67,16 +69,16 @@ const CATEGORY_SINGULAR: Record<MerchCategory, string> = {
 
 const CATEGORY_COLORS: Record<MerchCategory, string> = {
   tshirt: '#EF4444',
-  tank: '#F97316',
-  cd: '#22C55E',
-  pin: '#38BDF8',
-  pick: '#A855F7',
-  keychain: '#EAB308',
-  other: '#94A3B8',
+  tank: '#DC2626',
+  cd: '#F87171',
+  pin: '#A1A1AA',
+  pick: '#991B1B',
+  keychain: '#D4D4D8',
+  other: '#71717A',
 }
 
-const CARD_BG = 'var(--bg-card, rgba(20, 20, 23, 0.92))'
-const ELEVATED_BG = 'var(--bg-elevated, rgba(24, 24, 28, 0.96))'
+const CARD_BG = 'var(--bg-card, rgba(16, 16, 20, 0.96))'
+const ELEVATED_BG = 'var(--bg-elevated, rgba(24, 24, 29, 0.98))'
 const BORDER_STYLE = '1px solid var(--border-subtle, rgba(255, 255, 255, 0.14))'
 
 const LABEL_STYLE = {
@@ -93,8 +95,9 @@ const FIELD_STYLE = {
   backgroundColor: ELEVATED_BG,
   border: BORDER_STYLE,
   borderRadius: '10px',
-  padding: '9px 10px',
+  padding: '10px',
   color: '#fff',
+  fontSize: '14px',
 }
 
 function formatEur(value: number): string {
@@ -115,6 +118,7 @@ export function BandMerch({ currentUserId }: BandMerchProps) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
+  const [createOpen, setCreateOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [category, setCategory] = useState<MerchCategory>('tshirt')
   const [variant, setVariant] = useState('L')
@@ -233,7 +237,7 @@ export function BandMerch({ currentUserId }: BandMerchProps) {
       .map((cat) => ({ cat, ...categoryStats[cat] }))
       .filter((entry) => entry.value > 0 || entry.pieces > 0)
       .sort((a, b) => b.value - a.value)
-      .slice(0, 4)
+      .slice(0, 3)
   }, [categoryStats])
 
   const filteredItems = useMemo(() => {
@@ -310,6 +314,7 @@ export function BandMerch({ currentUserId }: BandMerchProps) {
       setTitle('')
       setVariant('')
       setStockQty('0')
+      setCreateOpen(false)
       await loadAll()
     }
     setSaving(false)
@@ -331,6 +336,7 @@ export function BandMerch({ currentUserId }: BandMerchProps) {
   const cancelEdit = () => {
     setEditingId(null)
     setEditDraft(null)
+    setConfirmDeleteId(null)
   }
 
   const handleSaveEdit = async (item: MerchItem) => {
@@ -390,8 +396,7 @@ export function BandMerch({ currentUserId }: BandMerchProps) {
             : row
         )
       )
-      setEditingId(null)
-      setEditDraft(null)
+      cancelEdit()
     }
     setBusyId(null)
   }
@@ -404,22 +409,18 @@ export function BandMerch({ currentUserId }: BandMerchProps) {
       setError(`Vymazanie zlyhalo: ${dErr.message}`)
     } else {
       setItems((prev) => prev.filter((row) => row.id !== id))
-      setConfirmDeleteId(null)
-      if (editingId === id) {
-        setEditingId(null)
-        setEditDraft(null)
-      }
+      cancelEdit()
     }
     setBusyId(null)
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '16px' }}>
-      {/* 1. Vrchný výber kategórií + kompaktný 2-riadkový grafický prehľad */}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '14px' }}>
+      {/* 1. Kategórie + 2-riadkový grafický prehľad */}
       <section
         style={{
           background:
-            'linear-gradient(160deg, rgba(127, 29, 29, 0.24) 0%, rgba(20, 20, 23, 0.96) 58%)',
+            'linear-gradient(160deg, rgba(153, 27, 27, 0.25) 0%, rgba(16, 16, 20, 0.98) 62%)',
           border: BORDER_STYLE,
           borderRadius: '14px',
           padding: '12px',
@@ -428,28 +429,21 @@ export function BandMerch({ currentUserId }: BandMerchProps) {
           gap: '10px',
         }}
       >
-        <div
-          style={{
-            display: 'flex',
-            gap: '6px',
-            overflowX: 'auto',
-            WebkitOverflowScrolling: 'touch',
-            paddingBottom: '2px',
-          }}
-        >
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
           <button
             type="button"
             onClick={() => setCategoryFilter('all')}
             style={{
-              flexShrink: 0,
+              minHeight: '34px',
               padding: '6px 11px',
               borderRadius: '999px',
-              border: categoryFilter === 'all' ? '1px solid rgba(239,68,68,0.75)' : BORDER_STYLE,
-              backgroundColor: categoryFilter === 'all' ? 'rgba(220,38,38,0.3)' : ELEVATED_BG,
+              border: categoryFilter === 'all' ? '1px solid #EF4444' : BORDER_STYLE,
+              backgroundColor: categoryFilter === 'all' ? 'rgba(220,38,38,0.28)' : ELEVATED_BG,
               color: '#fff',
               fontSize: '12px',
               fontWeight: 700,
               cursor: 'pointer',
+              fontVariantNumeric: 'tabular-nums',
             }}
           >
             Všetko · {summary.totalPieces}
@@ -463,24 +457,25 @@ export function BandMerch({ currentUserId }: BandMerchProps) {
                 type="button"
                 onClick={() => setCategoryFilter(cat)}
                 style={{
-                  flexShrink: 0,
+                  minHeight: '34px',
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '5px',
                   padding: '6px 11px',
                   borderRadius: '999px',
-                  border: active ? '1px solid rgba(239,68,68,0.75)' : BORDER_STYLE,
-                  backgroundColor: active ? 'rgba(220,38,38,0.3)' : ELEVATED_BG,
+                  border: active ? '1px solid #EF4444' : BORDER_STYLE,
+                  backgroundColor: active ? 'rgba(220,38,38,0.28)' : ELEVATED_BG,
                   color: '#fff',
                   fontSize: '12px',
                   fontWeight: 700,
                   cursor: 'pointer',
+                  fontVariantNumeric: 'tabular-nums',
                 }}
               >
                 <span
                   style={{
-                    width: '7px',
-                    height: '7px',
+                    width: '6px',
+                    height: '6px',
                     borderRadius: '999px',
                     backgroundColor: CATEGORY_COLORS[cat],
                     flexShrink: 0,
@@ -495,31 +490,32 @@ export function BandMerch({ currentUserId }: BandMerchProps) {
             type="button"
             onClick={() => setOnlyLowStock((v) => !v)}
             style={{
-              flexShrink: 0,
+              minHeight: '34px',
               padding: '6px 11px',
               borderRadius: '999px',
-              border: '1px solid rgba(239,68,68,0.45)',
-              backgroundColor: onlyLowStock ? 'rgba(239,68,68,0.28)' : ELEVATED_BG,
+              border: '1px solid rgba(239,68,68,0.5)',
+              backgroundColor: onlyLowStock ? 'rgba(220,38,38,0.34)' : ELEVATED_BG,
               color: '#FCA5A5',
               fontSize: '12px',
               fontWeight: 700,
               cursor: 'pointer',
+              fontVariantNumeric: 'tabular-nums',
             }}
           >
             Nízky · {summary.lowCount}
           </button>
         </div>
 
-        {/* Max. 2 riadky na mobile */}
+        {/* Riadok 1: hodnota + kusy + nízky stav | Riadok 2: stacked bar + top kategórie */}
         <div
           style={{
             backgroundColor: ELEVATED_BG,
             border: BORDER_STYLE,
             borderRadius: '11px',
-            padding: '9px 11px',
+            padding: '10px 12px',
             display: 'flex',
             flexDirection: 'column',
-            gap: '6px',
+            gap: '7px',
           }}
         >
           <div
@@ -532,49 +528,56 @@ export function BandMerch({ currentUserId }: BandMerchProps) {
             }}
           >
             <div style={{ display: 'flex', alignItems: 'baseline', gap: '7px', minWidth: 0 }}>
-              <span style={{ fontSize: '11px', color: '#86EFAC', fontWeight: 700, whiteSpace: 'nowrap' }}>
+              <span style={{ fontSize: '11px', color: '#A1A1AA', fontWeight: 700, whiteSpace: 'nowrap' }}>
                 {activeBreakdown.label}
               </span>
-              <span style={{ fontSize: '18px', fontWeight: 900, color: '#22C55E', whiteSpace: 'nowrap' }}>
+              <span
+                style={{
+                  fontSize: '19px',
+                  fontWeight: 900,
+                  color: '#34D399',
+                  whiteSpace: 'nowrap',
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+              >
                 {formatEur(activeBreakdown.value)}
               </span>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '11.5px', whiteSpace: 'nowrap' }}>
-              <span style={{ color: '#E4E4E7', fontWeight: 700 }}>{activeBreakdown.pieces} ks</span>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                fontSize: '11.5px',
+                whiteSpace: 'nowrap',
+                fontVariantNumeric: 'tabular-nums',
+              }}
+            >
+              <span style={{ color: '#F4F4F5', fontWeight: 700 }}>{activeBreakdown.pieces} ks</span>
               {categoryFilter !== 'all' && (
-                <span style={{ color: 'var(--text-secondary)' }}>
+                <span style={{ color: '#A1A1AA' }}>
                   {activeBreakdown.sharePct}% z {formatEur(summary.totalValue)}
                 </span>
               )}
-              <span style={{ color: activeBreakdown.low > 0 ? '#FCA5A5' : '#86EFAC', fontWeight: 700 }}>
+              <span style={{ color: activeBreakdown.low > 0 ? '#FCA5A5' : '#A1A1AA', fontWeight: 700 }}>
                 {activeBreakdown.low} nízky
               </span>
             </div>
           </div>
 
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              overflowX: 'auto',
-              fontSize: '11px',
-              color: 'var(--text-secondary)',
-              whiteSpace: 'nowrap',
-            }}
-          >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
             {summary.totalValue > 0 && (
               <div
                 aria-hidden="true"
                 style={{
                   display: 'flex',
-                  width: '68px',
+                  flex: '1 1 90px',
+                  minWidth: '72px',
                   height: '6px',
                   borderRadius: '999px',
                   overflow: 'hidden',
                   backgroundColor: 'rgba(255,255,255,0.08)',
-                  flexShrink: 0,
                 }}
               >
                 {(Object.keys(CATEGORY_LABELS) as MerchCategory[]).map((cat) => {
@@ -592,135 +595,205 @@ export function BandMerch({ currentUserId }: BandMerchProps) {
                 })}
               </div>
             )}
-            {topValueChips.length > 0 ? (
-              topValueChips.map((chip, idx) => (
-                <span key={chip.cat} style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-                  {idx > 0 && <span style={{ opacity: 0.4 }}>·</span>}
-                  <strong style={{ color: '#E4E4E7', fontWeight: 700 }}>{CATEGORY_LABELS[chip.cat]}:</strong>
-                  <span style={{ color: '#86EFAC' }}>{formatEur(chip.value)}</span>
-                </span>
-              ))
-            ) : (
-              <span>Zatiaľ žiadne kusy na sklade</span>
-            )}
+
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                overflowX: 'auto',
+                fontSize: '11px',
+                color: '#A1A1AA',
+                whiteSpace: 'nowrap',
+                fontVariantNumeric: 'tabular-nums',
+              }}
+            >
+              {topValueChips.length > 0 ? (
+                topValueChips.map((chip, idx) => (
+                  <span key={chip.cat}>
+                    {idx > 0 && <span style={{ opacity: 0.45, marginRight: '6px' }}>·</span>}
+                    <strong style={{ color: '#E4E4E7', fontWeight: 700 }}>{CATEGORY_LABELS[chip.cat]}:</strong>{' '}
+                    <span style={{ color: '#D4D4D8' }}>{formatEur(chip.value)}</span>
+                  </span>
+                ))
+              ) : (
+                <span>Zatiaľ žiadne kusy na sklade</span>
+              )}
+            </div>
           </div>
         </div>
       </section>
 
-      {/* 2. Pridanie položky */}
-      <form
-        onSubmit={handleCreate}
-        style={{
-          backgroundColor: CARD_BG,
-          border: BORDER_STYLE,
-          borderRadius: '14px',
-          padding: '14px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '10px',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: 700 }}>
-          <Package size={16} />
-          Pridať merch položku
+      {/* 2. Vyhľadávanie + zbaliteľné pridanie položky */}
+      <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+        <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
+          <Search
+            size={15}
+            style={{
+              position: 'absolute',
+              left: '12px',
+              top: '50%',
+              transform: 'translateY(-50%)',
+              color: '#A1A1AA',
+            }}
+          />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Hľadať tričko, CD, veľkosť..."
+            style={{
+              width: '100%',
+              boxSizing: 'border-box',
+              backgroundColor: ELEVATED_BG,
+              border: BORDER_STYLE,
+              borderRadius: '10px',
+              padding: '10px 12px 10px 34px',
+              color: '#fff',
+              fontSize: '14px',
+            }}
+          />
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: '8px' }}>
-          <div>
-            <label htmlFor="merch-title" style={LABEL_STYLE}>Názov</label>
-            <input
-              id="merch-title"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="napr. Tričko Paradox"
-              style={FIELD_STYLE}
-            />
-          </div>
-          <div>
-            <label htmlFor="merch-category" style={LABEL_STYLE}>Kategória</label>
-            <select
-              id="merch-category"
-              value={category}
-              onChange={(e) => setCategory(e.target.value as MerchCategory)}
-              style={FIELD_STYLE}
-            >
-              {(Object.keys(CATEGORY_LABELS) as MerchCategory[]).map((k) => (
-                <option key={k} value={k}>
-                  {CATEGORY_SINGULAR[k]}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(115px, 1fr))', gap: '8px' }}>
-          <div>
-            <label htmlFor="merch-variant" style={LABEL_STYLE}>Veľkosť</label>
-            <input
-              id="merch-variant"
-              value={variant}
-              onChange={(e) => setVariant(e.target.value)}
-              placeholder="L"
-              style={FIELD_STYLE}
-            />
-          </div>
-          <div>
-            <label htmlFor="merch-stock" style={LABEL_STYLE}>Počet kusov</label>
-            <input
-              id="merch-stock"
-              type="number"
-              min={0}
-              value={stockQty}
-              onChange={(e) => setStockQty(e.target.value)}
-              style={FIELD_STYLE}
-            />
-          </div>
-          <div>
-            <label htmlFor="merch-min" style={LABEL_STYLE}>Min. stav</label>
-            <input
-              id="merch-min"
-              type="number"
-              min={0}
-              value={minStock}
-              onChange={(e) => setMinStock(e.target.value)}
-              style={FIELD_STYLE}
-            />
-          </div>
-          <div>
-            <label htmlFor="merch-price" style={LABEL_STYLE}>Cena (€ / ks)</label>
-            <input
-              id="merch-price"
-              value={priceEur}
-              onChange={(e) => setPriceEur(e.target.value)}
-              placeholder="12,00"
-              style={FIELD_STYLE}
-            />
-          </div>
-        </div>
-        <button
-          type="submit"
-          disabled={saving}
-          style={{ padding: '10px', borderRadius: '10px', border: 'none', backgroundColor: '#DC2626', color: '#fff', fontWeight: 700, cursor: 'pointer' }}
-        >
-          {saving ? 'Ukladám...' : 'Uložiť do skladu'}
-        </button>
-      </form>
 
-      {/* 3. Vyhľadávanie a jednotlivé položky */}
-      <div style={{ position: 'relative' }}>
-        <Search size={15} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-secondary)' }} />
-        <input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Hľadať tričko, CD, veľkosť..."
-          style={{ width: '100%', boxSizing: 'border-box', backgroundColor: ELEVATED_BG, border: BORDER_STYLE, borderRadius: '10px', padding: '9px 12px 9px 34px', color: '#fff' }}
-        />
+        <button
+          type="button"
+          onClick={() => setCreateOpen((v) => !v)}
+          style={{
+            flexShrink: 0,
+            minHeight: '40px',
+            padding: '0 12px',
+            borderRadius: '10px',
+            border: '1px solid rgba(239,68,68,0.55)',
+            backgroundColor: createOpen ? 'rgba(220,38,38,0.28)' : ELEVATED_BG,
+            color: '#fff',
+            fontSize: '12.5px',
+            fontWeight: 700,
+            cursor: 'pointer',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '5px',
+          }}
+        >
+          <Package size={15} color="#EF4444" />
+          Pridať
+          {createOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+        </button>
       </div>
+
+      {createOpen && (
+        <form
+          onSubmit={handleCreate}
+          style={{
+            backgroundColor: CARD_BG,
+            border: BORDER_STYLE,
+            borderRadius: '14px',
+            padding: '14px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '10px',
+          }}
+        >
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '8px' }}>
+            <div>
+              <label htmlFor="merch-title" style={LABEL_STYLE}>Názov</label>
+              <input
+                id="merch-title"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="napr. Tričko Paradox"
+                style={FIELD_STYLE}
+              />
+            </div>
+            <div>
+              <label htmlFor="merch-category" style={LABEL_STYLE}>Kategória</label>
+              <select
+                id="merch-category"
+                value={category}
+                onChange={(e) => setCategory(e.target.value as MerchCategory)}
+                style={FIELD_STYLE}
+              >
+                {(Object.keys(CATEGORY_LABELS) as MerchCategory[]).map((k) => (
+                  <option key={k} value={k}>
+                    {CATEGORY_SINGULAR[k]}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '8px' }}>
+            <div>
+              <label htmlFor="merch-variant" style={LABEL_STYLE}>Veľkosť</label>
+              <input
+                id="merch-variant"
+                value={variant}
+                onChange={(e) => setVariant(e.target.value)}
+                placeholder="L"
+                style={FIELD_STYLE}
+              />
+            </div>
+            <div>
+              <label htmlFor="merch-stock" style={LABEL_STYLE}>Počet kusov</label>
+              <input
+                id="merch-stock"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                value={stockQty}
+                onChange={(e) => setStockQty(e.target.value)}
+                style={FIELD_STYLE}
+              />
+            </div>
+            <div>
+              <label htmlFor="merch-min" style={LABEL_STYLE}>Min. stav</label>
+              <input
+                id="merch-min"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                value={minStock}
+                onChange={(e) => setMinStock(e.target.value)}
+                style={FIELD_STYLE}
+              />
+            </div>
+            <div>
+              <label htmlFor="merch-price" style={LABEL_STYLE}>Cena (€ / ks)</label>
+              <input
+                id="merch-price"
+                inputMode="decimal"
+                value={priceEur}
+                onChange={(e) => setPriceEur(e.target.value)}
+                placeholder="12,00"
+                style={FIELD_STYLE}
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={saving || !title.trim()}
+            style={{
+              minHeight: '42px',
+              padding: '10px',
+              borderRadius: '10px',
+              border: 'none',
+              backgroundColor: '#DC2626',
+              color: '#fff',
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            {saving ? 'Ukladám...' : 'Uložiť do skladu'}
+          </button>
+        </form>
+      )}
 
       {error && <div style={{ color: '#FCA5A5', fontSize: '13px' }}>{error}</div>}
 
+      {/* 3. Položky */}
       {loading ? (
-        <div style={{ color: 'var(--text-secondary)' }}>Načítavam sklad...</div>
+        <div style={{ color: '#A1A1AA' }}>Načítavam sklad...</div>
       ) : filteredItems.length === 0 ? (
-        <div style={{ color: 'var(--text-secondary)', fontSize: '13px', padding: '8px 2px' }}>
+        <div style={{ color: '#A1A1AA', fontSize: '13px', padding: '8px 2px' }}>
           Žiadne položky pre zvolený filter.
         </div>
       ) : (
@@ -736,10 +809,10 @@ export function BandMerch({ currentUserId }: BandMerchProps) {
               key={item.id}
               style={{
                 backgroundColor: CARD_BG,
-                border: `1px solid ${isLow ? 'rgba(239,68,68,0.42)' : 'rgba(255,255,255,0.14)'}`,
+                border: `1px solid ${isLow ? 'rgba(239,68,68,0.45)' : 'rgba(255,255,255,0.14)'}`,
                 borderLeft: `4px solid ${isLow ? '#EF4444' : CATEGORY_COLORS[item.category]}`,
                 borderRadius: '12px',
-                padding: '12px 14px',
+                padding: '12px',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '10px',
@@ -751,53 +824,124 @@ export function BandMerch({ currentUserId }: BandMerchProps) {
                   justifyContent: 'space-between',
                   alignItems: 'center',
                   gap: '10px',
+                  flexWrap: 'wrap',
                 }}
               >
-                <div style={{ minWidth: 0 }}>
+                <div style={{ minWidth: '170px', flex: 1 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                    <span style={{ fontWeight: 800, fontSize: '15px' }}>{item.title}</span>
+                    <span style={{ fontWeight: 800, fontSize: '15px', color: '#FAFAFA' }}>{item.title}</span>
                     {item.variant && (
-                      <span style={{ fontSize: '11px', padding: '2px 7px', borderRadius: '999px', backgroundColor: ELEVATED_BG, border: BORDER_STYLE }}>
+                      <span
+                        style={{
+                          fontSize: '11px',
+                          padding: '2px 7px',
+                          borderRadius: '999px',
+                          backgroundColor: ELEVATED_BG,
+                          border: BORDER_STYLE,
+                          color: '#E4E4E7',
+                        }}
+                      >
                         {item.variant}
                       </span>
                     )}
                     {isLow && (
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '11px', color: '#FCA5A5', fontWeight: 700 }}>
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '3px',
+                          fontSize: '11px',
+                          color: '#FCA5A5',
+                          fontWeight: 700,
+                        }}
+                      >
                         <AlertTriangle size={12} /> Nízky stav
                       </span>
                     )}
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginTop: '6px', fontSize: '12px', color: 'var(--text-secondary)' }}>
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '2px',
+                      marginTop: '6px',
+                      fontSize: '12px',
+                      color: '#A1A1AA',
+                      fontVariantNumeric: 'tabular-nums',
+                    }}
+                  >
                     <span>
                       {CATEGORY_SINGULAR[item.category]} · {formatEur(unitPrice)}/ks · spolu{' '}
-                      <strong style={{ color: '#86EFAC' }}>{formatEur(rowTotal)}</strong>
+                      <strong style={{ color: '#34D399' }}>{formatEur(rowTotal)}</strong>
                     </span>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#FDE68A', fontWeight: 700 }}>
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        color: '#FDE68A',
+                        fontWeight: 600,
+                      }}
+                    >
                       <User size={11} /> {getAuthor(item.updated_by)}
                     </span>
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-                  <button
-                    type="button"
-                    disabled={busyId === item.id || item.stock_qty <= 0}
-                    onClick={() => void handleAdjust(item, -1)}
-                    style={{ width: '32px', height: '32px', borderRadius: '8px', border: BORDER_STYLE, backgroundColor: ELEVATED_BG, color: '#fff', display: 'grid', placeItems: 'center', cursor: 'pointer' }}
-                  >
-                    <Minus size={14} />
-                  </button>
-                  <span style={{ minWidth: '34px', textAlign: 'center', fontWeight: 900, fontSize: '16px', color: isLow ? '#EF4444' : '#22C55E' }}>
-                    {item.stock_qty}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={busyId === item.id}
-                    onClick={() => void handleAdjust(item, 1)}
-                    style={{ width: '32px', height: '32px', borderRadius: '8px', border: BORDER_STYLE, backgroundColor: ELEVATED_BG, color: '#fff', display: 'grid', placeItems: 'center', cursor: 'pointer' }}
-                  >
-                    <Plus size={14} />
-                  </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexShrink: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <button
+                      type="button"
+                      aria-label="Znížiť počet kusov"
+                      disabled={busyId === item.id || item.stock_qty <= 0}
+                      onClick={() => void handleAdjust(item, -1)}
+                      style={{
+                        width: '36px',
+                        height: '36px',
+                        borderRadius: '9px',
+                        border: BORDER_STYLE,
+                        backgroundColor: ELEVATED_BG,
+                        color: '#fff',
+                        display: 'grid',
+                        placeItems: 'center',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <Minus size={15} />
+                    </button>
+                    <span
+                      style={{
+                        minWidth: '34px',
+                        textAlign: 'center',
+                        fontWeight: 900,
+                        fontSize: '16px',
+                        color: isLow ? '#EF4444' : '#F4F4F5',
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
+                    >
+                      {item.stock_qty}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Zvýšiť počet kusov"
+                      disabled={busyId === item.id}
+                      onClick={() => void handleAdjust(item, 1)}
+                      style={{
+                        width: '36px',
+                        height: '36px',
+                        borderRadius: '9px',
+                        border: BORDER_STYLE,
+                        backgroundColor: ELEVATED_BG,
+                        color: '#fff',
+                        display: 'grid',
+                        placeItems: 'center',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <Plus size={15} />
+                    </button>
+                  </div>
 
                   <button
                     type="button"
@@ -805,34 +949,19 @@ export function BandMerch({ currentUserId }: BandMerchProps) {
                     disabled={busyId === item.id}
                     onClick={() => (isEditing ? cancelEdit() : startEdit(item))}
                     style={{
-                      width: '32px',
-                      height: '32px',
-                      borderRadius: '8px',
+                      width: '36px',
+                      height: '36px',
+                      borderRadius: '9px',
                       border: isEditing ? '1px solid #FDE68A' : BORDER_STYLE,
                       backgroundColor: isEditing ? 'rgba(253,230,138,0.16)' : ELEVATED_BG,
-                      color: isEditing ? '#FDE68A' : '#fff',
+                      color: isEditing ? '#FDE68A' : '#E4E4E7',
                       display: 'grid',
                       placeItems: 'center',
                       cursor: 'pointer',
                     }}
                   >
-                    <Pencil size={14} />
+                    <Pencil size={15} />
                   </button>
-
-                  {isConfirming ? (
-                    <>
-                      <button type="button" onClick={() => void handleDelete(item.id)} style={{ width: '32px', height: '32px', borderRadius: '8px', border: '1px solid #EF4444', backgroundColor: 'rgba(220,38,38,0.28)', color: '#FCA5A5', display: 'grid', placeItems: 'center' }}>
-                        <Check size={14} />
-                      </button>
-                      <button type="button" onClick={() => setConfirmDeleteId(null)} style={{ width: '32px', height: '32px', borderRadius: '8px', border: BORDER_STYLE, backgroundColor: ELEVATED_BG, color: '#fff', display: 'grid', placeItems: 'center' }}>
-                        <X size={14} />
-                      </button>
-                    </>
-                  ) : (
-                    <button type="button" onClick={() => setConfirmDeleteId(item.id)} style={{ width: '32px', height: '32px', borderRadius: '8px', border: '1px solid rgba(239,68,68,0.35)', backgroundColor: 'rgba(239,68,68,0.12)', color: '#FCA5A5', display: 'grid', placeItems: 'center' }}>
-                      <Trash2 size={14} />
-                    </button>
-                  )}
                 </div>
               </div>
 
@@ -848,7 +977,7 @@ export function BandMerch({ currentUserId }: BandMerchProps) {
                     gap: '8px',
                   }}
                 >
-                  <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: '8px' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '8px' }}>
                     <div>
                       <label style={LABEL_STYLE}>Názov</label>
                       <input
@@ -875,7 +1004,7 @@ export function BandMerch({ currentUserId }: BandMerchProps) {
                     </div>
                   </div>
 
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(115px, 1fr))', gap: '8px' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '8px' }}>
                     <div>
                       <label style={LABEL_STYLE}>Veľkosť</label>
                       <input
@@ -889,6 +1018,7 @@ export function BandMerch({ currentUserId }: BandMerchProps) {
                       <label style={LABEL_STYLE}>Počet kusov</label>
                       <input
                         type="number"
+                        inputMode="numeric"
                         min={0}
                         value={editDraft.stockQty}
                         onChange={(e) => setEditDraft({ ...editDraft, stockQty: e.target.value })}
@@ -899,6 +1029,7 @@ export function BandMerch({ currentUserId }: BandMerchProps) {
                       <label style={LABEL_STYLE}>Min. stav</label>
                       <input
                         type="number"
+                        inputMode="numeric"
                         min={0}
                         value={editDraft.minStock}
                         onChange={(e) => setEditDraft({ ...editDraft, minStock: e.target.value })}
@@ -908,6 +1039,7 @@ export function BandMerch({ currentUserId }: BandMerchProps) {
                     <div>
                       <label style={LABEL_STYLE}>Cena (€ / ks)</label>
                       <input
+                        inputMode="decimal"
                         value={editDraft.priceEur}
                         onChange={(e) => setEditDraft({ ...editDraft, priceEur: e.target.value })}
                         style={FIELD_STYLE}
@@ -915,40 +1047,117 @@ export function BandMerch({ currentUserId }: BandMerchProps) {
                     </div>
                   </div>
 
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-                    <button
-                      type="button"
-                      onClick={cancelEdit}
-                      style={{
-                        padding: '7px 12px',
-                        borderRadius: '8px',
-                        border: BORDER_STYLE,
-                        backgroundColor: CARD_BG,
-                        color: '#fff',
-                        fontSize: '12px',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Zrušiť
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busyId === item.id || !editDraft.title.trim()}
-                      onClick={() => void handleSaveEdit(item)}
-                      style={{
-                        padding: '7px 12px',
-                        borderRadius: '8px',
-                        border: 'none',
-                        backgroundColor: '#22C55E',
-                        color: '#0A0A0C',
-                        fontSize: '12px',
-                        fontWeight: 800,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Uložiť zmeny
-                    </button>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '8px',
+                      flexWrap: 'wrap',
+                      marginTop: '2px',
+                    }}
+                  >
+                    {isConfirming ? (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <button
+                          type="button"
+                          onClick={() => void handleDelete(item.id)}
+                          style={{
+                            minHeight: '34px',
+                            padding: '0 10px',
+                            borderRadius: '8px',
+                            border: '1px solid #EF4444',
+                            backgroundColor: 'rgba(220,38,38,0.32)',
+                            color: '#FCA5A5',
+                            fontSize: '12px',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                          }}
+                        >
+                          <Check size={14} /> Potvrdiť zmazanie
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          style={{
+                            minHeight: '34px',
+                            padding: '0 8px',
+                            borderRadius: '8px',
+                            border: BORDER_STYLE,
+                            backgroundColor: CARD_BG,
+                            color: '#fff',
+                            fontSize: '12px',
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                          }}
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(item.id)}
+                        style={{
+                          minHeight: '34px',
+                          padding: '0 10px',
+                          borderRadius: '8px',
+                          border: '1px solid rgba(239,68,68,0.4)',
+                          backgroundColor: 'rgba(239,68,68,0.12)',
+                          color: '#FCA5A5',
+                          fontSize: '12px',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                        }}
+                      >
+                        <Trash2 size={14} /> Vymazať
+                      </button>
+                    )}
+
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      <button
+                        type="button"
+                        onClick={cancelEdit}
+                        style={{
+                          minHeight: '34px',
+                          padding: '0 12px',
+                          borderRadius: '8px',
+                          border: BORDER_STYLE,
+                          backgroundColor: CARD_BG,
+                          color: '#fff',
+                          fontSize: '12px',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Zrušiť
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === item.id || !editDraft.title.trim()}
+                        onClick={() => void handleSaveEdit(item)}
+                        style={{
+                          minHeight: '34px',
+                          padding: '0 14px',
+                          borderRadius: '8px',
+                          border: 'none',
+                          backgroundColor: '#DC2626',
+                          color: '#fff',
+                          fontSize: '12px',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Uložiť zmeny
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}
