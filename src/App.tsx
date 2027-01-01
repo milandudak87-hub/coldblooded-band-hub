@@ -407,6 +407,7 @@ export function App() {
           position: 'sticky',
           top: 0,
           zIndex: 20,
+          flexShrink: 0,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -490,8 +491,11 @@ export function App() {
           zIndex: 1,
           flex: 1,
           minHeight: 0,
+          boxSizing: 'border-box',
           overflow: isChatTab ? 'hidden' : 'visible',
-          paddingBottom: isChatTab ? 0 : '74px',
+          paddingBottom: isChatTab
+            ? 'calc(64px + env(safe-area-inset-bottom, 0px))'
+            : '74px',
         }}
       >
         {activeTab === 'home' && (
@@ -512,6 +516,7 @@ export function App() {
           zIndex: 20,
           display: 'grid',
           gridTemplateColumns: 'repeat(4, 1fr)',
+          paddingBottom: 'env(safe-area-inset-bottom, 0px)',
           backgroundColor: 'rgba(20, 20, 23, 0.95)',
           backdropFilter: 'blur(10px)',
           WebkitBackdropFilter: 'blur(10px)',
