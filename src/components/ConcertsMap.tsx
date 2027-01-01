@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import L from 'leaflet'
+import 'leaflet/dist/leaflet.css'
 
 export interface ConcertMapPin {
   id: string
@@ -11,15 +12,26 @@ export interface ConcertMapPin {
   isPlayed: boolean
 }
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
 export function ConcertsMap({ pins }: { pins: ConcertMapPin[] }) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null)
+  const wrapperRef = useRef<HTMLDivElement | null>(null)
   const mapInstanceRef = useRef<L.Map | null>(null)
   const markersLayerRef = useRef<L.LayerGroup | null>(null)
 
   useEffect(() => {
-    if (!mapContainerRef.current || mapInstanceRef.current) return
+    const container = mapContainerRef.current
+    if (!container || mapInstanceRef.current) return
 
-    const map = L.map(mapContainerRef.current, {
+    const map = L.map(container, {
       center: [48.669, 19.699],
       zoom: 7,
       zoomControl: true,
@@ -34,7 +46,29 @@ export function ConcertsMap({ pins }: { pins: ConcertMapPin[] }) {
     mapInstanceRef.current = map
     markersLayerRef.current = layer
 
+    const refreshSize = () => {
+      map.invalidateSize({ animate: false })
+    }
+
+    const rafId = window.requestAnimationFrame(refreshSize)
+    const timerId = window.setTimeout(refreshSize, 200)
+
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => refreshSize())
+        : null
+
+    if (resizeObserver && wrapperRef.current) {
+      resizeObserver.observe(wrapperRef.current)
+    }
+
+    window.addEventListener('resize', refreshSize)
+
     return () => {
+      window.cancelAnimationFrame(rafId)
+      window.clearTimeout(timerId)
+      resizeObserver?.disconnect()
+      window.removeEventListener('resize', refreshSize)
       map.remove()
       mapInstanceRef.current = null
       markersLayerRef.current = null
@@ -50,6 +84,7 @@ export function ConcertsMap({ pins }: { pins: ConcertMapPin[] }) {
 
     if (pins.length === 0) {
       map.setView([48.669, 19.699], 7)
+      map.invalidateSize({ animate: false })
       return
     }
 
@@ -70,9 +105,9 @@ export function ConcertsMap({ pins }: { pins: ConcertMapPin[] }) {
       const formattedDate = new Date(pin.eventDate).toLocaleDateString('sk-SK')
       marker.bindPopup(
         `<div style="color:#111;min-width:150px;">
-          <strong>${pin.title}</strong><br/>
-          <span>${pin.location}</span><br/>
-          <small>${formattedDate} · <b>${statusLabel}</b></small>
+          <strong>${escapeHtml(pin.title)}</strong><br/>
+          <span>${escapeHtml(pin.location)}</span><br/>
+          <small>${escapeHtml(formattedDate)} · <b>${statusLabel}</b></small>
         </div>`
       )
 
@@ -85,15 +120,24 @@ export function ConcertsMap({ pins }: { pins: ConcertMapPin[] }) {
     } else {
       map.fitBounds(bounds, { padding: [32, 32] })
     }
+
+    window.setTimeout(() => {
+      map.invalidateSize({ animate: false })
+    }, 60)
   }, [pins])
 
   return (
     <div
+      ref={wrapperRef}
       style={{
+        width: '100%',
+        maxWidth: '100%',
+        minWidth: 0,
         borderRadius: '14px',
         overflow: 'hidden',
         border: '1px solid rgba(255,255,255,0.14)',
         backgroundColor: '#121216',
+        boxSizing: 'border-box',
       }}
     >
       <div
@@ -101,7 +145,7 @@ export function ConcertsMap({ pins }: { pins: ConcertMapPin[] }) {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: '12px',
+          gap: '10px',
           padding: '10px 14px',
           borderBottom: '1px solid rgba(255,255,255,0.1)',
           fontSize: '12px',
@@ -110,8 +154,8 @@ export function ConcertsMap({ pins }: { pins: ConcertMapPin[] }) {
         }}
       >
         <strong style={{ fontSize: '13px' }}>Mapa koncertov</strong>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}>
             <span
               style={{
                 width: '10px',
@@ -123,7 +167,7 @@ export function ConcertsMap({ pins }: { pins: ConcertMapPin[] }) {
             />
             Odohrané
           </span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}>
             <span
               style={{
                 width: '10px',
@@ -143,6 +187,9 @@ export function ConcertsMap({ pins }: { pins: ConcertMapPin[] }) {
         style={{
           height: '290px',
           width: '100%',
+          maxWidth: '100%',
+          position: 'relative',
+          overflow: 'hidden',
           filter: 'invert(92%) hue-rotate(180deg) brightness(95%) contrast(90%)',
         }}
       />
