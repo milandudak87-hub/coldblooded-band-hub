@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from 'react'
+import {
+  Component,
+  useEffect,
+  useMemo,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+  type ReactNode,
+} from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { Home, MessageSquare, Wallet, Calendar, Package, LogOut } from 'lucide-react'
 import { supabase } from './lib/supabase'
@@ -30,6 +38,67 @@ const LOGO_WATERMARK_STYLE: CSSProperties = {
   backgroundSize: 'min(82vw, 520px)',
   opacity: 0.18,
   filter: 'contrast(1.06) saturate(1.1)',
+}
+
+interface ErrorBoundaryState {
+  error: Error | null
+}
+
+class TabErrorBoundary extends Component<{ children: ReactNode; resetKey: string }, ErrorBoundaryState> {
+  state: ErrorBoundaryState = { error: null }
+
+  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+    return { error }
+  }
+
+  componentDidUpdate(prevProps: { resetKey: string }) {
+    if (prevProps.resetKey !== this.props.resetKey && this.state.error) {
+      this.setState({ error: null })
+    }
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <div
+          style={{
+            margin: '16px',
+            padding: '16px',
+            borderRadius: '14px',
+            backgroundColor: 'rgba(127, 29, 29, 0.28)',
+            border: '1px solid rgba(239, 68, 68, 0.55)',
+            color: '#FECACA',
+            fontSize: '13px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '8px',
+          }}
+        >
+          <div style={{ fontWeight: 800, color: '#fff' }}>Chyba v zobrazení záložky</div>
+          <div style={{ fontFamily: 'monospace', wordBreak: 'break-word' }}>
+            {this.state.error.message}
+          </div>
+          <button
+            type="button"
+            onClick={() => this.setState({ error: null })}
+            style={{
+              alignSelf: 'flex-start',
+              padding: '7px 12px',
+              borderRadius: '9px',
+              border: '1px solid rgba(255,255,255,0.2)',
+              backgroundColor: 'rgba(0,0,0,0.35)',
+              color: '#fff',
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            Skúsiť znova
+          </button>
+        </div>
+      )
+    }
+    return this.props.children
+  }
 }
 
 export function App() {
@@ -295,26 +364,28 @@ export function App() {
           flexDirection: 'column',
         }}
       >
-        {activeTab === 'home' && (
-          <BandHome
-            onNavigate={(tab) => {
-              setActiveTab(tab)
-              if (tab === 'chat') setUnreadMessages(0)
-            }}
-            unreadMessages={unreadMessages}
-          />
-        )}
-        {activeTab === 'chat' && <BandChat currentUserId={currentUserId} />}
-        {activeTab === 'finances' && <BandFinances currentUserId={currentUserId} />}
-        {activeTab === 'events' && <ConcertsPage />}
-        {activeTab === 'merch' && <BandMerch currentUserId={currentUserId} />}
-        {activeTab === 'sales' && (
-          <BandConcertSales
-            currentUserId={currentUserId}
-            onGoToFinances={() => setActiveTab('finances')}
-          />
-        )}
-        {activeTab === 'rent' && <BandRent currentUserId={currentUserId} />}
+        <TabErrorBoundary resetKey={activeTab}>
+          {activeTab === 'home' && (
+            <BandHome
+              onNavigate={(tab) => {
+                setActiveTab(tab)
+                if (tab === 'chat') setUnreadMessages(0)
+              }}
+              unreadMessages={unreadMessages}
+            />
+          )}
+          {activeTab === 'chat' && <BandChat currentUserId={currentUserId} />}
+          {activeTab === 'finances' && <BandFinances currentUserId={currentUserId} />}
+          {activeTab === 'events' && <ConcertsPage />}
+          {activeTab === 'merch' && <BandMerch currentUserId={currentUserId} />}
+          {activeTab === 'sales' && (
+            <BandConcertSales
+              currentUserId={currentUserId}
+              onGoToFinances={() => setActiveTab('finances')}
+            />
+          )}
+          {activeTab === 'rent' && <BandRent currentUserId={currentUserId} />}
+        </TabErrorBoundary>
       </main>
 
       <nav
