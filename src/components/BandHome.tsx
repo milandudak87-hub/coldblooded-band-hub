@@ -6,13 +6,14 @@ import {
   ArrowRight,
   MapPin,
   Home,
+  Package,
   Download,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 
-export type AppTab = 'home' | 'chat' | 'finances' | 'events' | 'rent'
+export type AppTab = 'home' | 'chat' | 'finances' | 'events' | 'rent' | 'merch'
 
 interface BandHomeProps {
   onNavigate: (tab: AppTab) => void
@@ -103,6 +104,8 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
   const today = new Date()
 
   const [balance, setBalance] = useState<number | null>(null)
+  const [merchPieces, setMerchPieces] = useState<number | null>(null)
+  const [merchLowCount, setMerchLowCount] = useState<number>(0)
   const [nextEvent, setNextEvent] = useState<BandEvent | null>(null)
   const [monthEvents, setMonthEvents] = useState<BandEvent[]>([])
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null)
@@ -144,21 +147,23 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
     const monthEnd = new Date(viewYear, viewMonth + 1, 0, 23, 59, 59, 999).toISOString()
 
     const loadSummary = async () => {
-      const [{ data: txRows }, { data: nextRows }, { data: calRows }] = await Promise.all([
-        supabase.from('band_transactions').select('type, amount'),
-        supabase
-          .from('band_events')
-          .select('id, kind, title, starts_at, location')
-          .gte('starts_at', new Date().toISOString())
-          .order('starts_at', { ascending: true })
-          .limit(1),
-        supabase
-          .from('band_events')
-          .select('id, kind, title, starts_at, location')
-          .gte('starts_at', monthStart)
-          .lte('starts_at', monthEnd)
-          .order('starts_at', { ascending: true }),
-      ])
+      const [{ data: txRows }, { data: nextRows }, { data: calRows }, { data: merchRows }] =
+        await Promise.all([
+          supabase.from('band_transactions').select('type, amount'),
+          supabase
+            .from('band_events')
+            .select('id, kind, title, starts_at, location')
+            .gte('starts_at', new Date().toISOString())
+            .order('starts_at', { ascending: true })
+            .limit(1),
+          supabase
+            .from('band_events')
+            .select('id, kind, title, starts_at, location')
+            .gte('starts_at', monthStart)
+            .lte('starts_at', monthEnd)
+            .order('starts_at', { ascending: true }),
+          supabase.from('merch_items').select('stock_qty, min_stock'),
+        ])
 
       if (!active) return
 
@@ -169,6 +174,19 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
           sum += row.type === 'income' ? val : -val
         }
         setBalance(sum)
+      }
+
+      if (merchRows) {
+        let pieces = 0
+        let low = 0
+        for (const m of merchRows as Array<{ stock_qty: number | string; min_stock: number | string }>) {
+          const qty = Number(m.stock_qty) || 0
+          const min = Number(m.min_stock) || 0
+          pieces += qty
+          if (qty <= min) low += 1
+        }
+        setMerchPieces(pieces)
+        setMerchLowCount(low)
       }
 
       setNextEvent(nextRows && nextRows.length > 0 ? (nextRows[0] as BandEvent) : null)
@@ -187,6 +205,11 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'band_events' },
+        () => void loadSummary(),
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'merch_items' },
         () => void loadSummary(),
       )
       .subscribe()
@@ -674,51 +697,104 @@ export function BandHome({ onNavigate, unreadMessages }: BandHomeProps) {
         </div>
       </section>
 
-      {/* 3. Nájom */}
-      <button
-        type="button"
-        onClick={() => onNavigate('rent')}
+      {/* 3. Nájom a Sklad */}
+      <div
         style={{
           flexShrink: 0,
-          textAlign: 'left',
-          backgroundColor: CARD_BG,
-          border: CARD_BORDER,
-          borderRadius: '14px',
-          padding: '13px 15px',
-          color: '#FFFFFF',
-          cursor: 'pointer',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: '12px',
-          boxShadow: '0 6px 18px rgba(0, 0, 0, 0.25)',
+          display: 'grid',
+          gridTemplateColumns: '1fr 1fr',
+          gap: '10px',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
-          <span
-            style={{
-              width: '34px',
-              height: '34px',
-              borderRadius: '10px',
-              backgroundColor: 'rgba(239, 68, 68, 0.14)',
-              border: '1px solid rgba(239, 68, 68, 0.3)',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-            }}
-          >
-            <Home size={17} color="#EF4444" />
-          </span>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontWeight: 700, fontSize: '14.5px' }}>Nájom (rok / mesiace)</div>
-            <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '1px' }}>
-              100 € / mesiac · 33,33 € podiel
+        <button
+          type="button"
+          onClick={() => onNavigate('rent')}
+          style={{
+            textAlign: 'left',
+            backgroundColor: CARD_BG,
+            border: CARD_BORDER,
+            borderRadius: '14px',
+            padding: '13px 14px',
+            color: '#FFFFFF',
+            cursor: 'pointer',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '8px',
+            boxShadow: '0 6px 18px rgba(0, 0, 0, 0.25)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+            <span
+              style={{
+                width: '32px',
+                height: '32px',
+                borderRadius: '9px',
+                backgroundColor: 'rgba(239, 68, 68, 0.14)',
+                border: '1px solid rgba(239, 68, 68, 0.3)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <Home size={16} color="#EF4444" />
+            </span>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: '13.5px' }}>Nájom</div>
+              <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '1px' }}>
+                100 € / mes.
+              </div>
             </div>
           </div>
-        </div>
-        <ArrowRight size={16} color="var(--text-secondary)" style={{ flexShrink: 0 }} />
-      </button>
+          <ArrowRight size={15} color="var(--text-secondary)" style={{ flexShrink: 0 }} />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('merch')}
+          style={{
+            textAlign: 'left',
+            backgroundColor: CARD_BG,
+            border: merchLowCount > 0 ? '1px solid rgba(239, 68, 68, 0.45)' : CARD_BORDER,
+            borderRadius: '14px',
+            padding: '13px 14px',
+            color: '#FFFFFF',
+            cursor: 'pointer',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '8px',
+            boxShadow: '0 6px 18px rgba(0, 0, 0, 0.25)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+            <span
+              style={{
+                width: '32px',
+                height: '32px',
+                borderRadius: '9px',
+                backgroundColor: 'rgba(239, 68, 68, 0.14)',
+                border: '1px solid rgba(239, 68, 68, 0.3)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <Package size={16} color="#EF4444" />
+            </span>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: '13.5px' }}>Sklad / Merch</div>
+              <div style={{ fontSize: '11px', color: merchLowCount > 0 ? '#FCA5A5' : 'var(--text-secondary)', marginTop: '1px' }}>
+                {merchPieces === null ? '...' : `${merchPieces} ks`}
+                {merchLowCount > 0 ? ` · ${merchLowCount} nízky` : ''}
+              </div>
+            </div>
+          </div>
+          <ArrowRight size={15} color="var(--text-secondary)" style={{ flexShrink: 0 }} />
+        </button>
+      </div>
 
       {/* 4. Kasa a chat */}
       <div
