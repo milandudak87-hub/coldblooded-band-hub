@@ -1,4 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import L from 'leaflet'
+import 'leaflet/dist/leaflet.css'
 
 export interface ConcertMapPin {
   id: string
@@ -10,142 +12,194 @@ export interface ConcertMapPin {
   isPlayed: boolean
 }
 
-type MapScope = 'SK' | 'EU'
-
-const SCOPES: Record<
-  MapScope,
-  { minLng: number; maxLng: number; minLat: number; maxLat: number }
-> = {
-  SK: { minLng: 16.65, maxLng: 22.75, minLat: 47.58, maxLat: 49.82 },
-  EU: { minLng: 12.2, maxLng: 24.2, minLat: 46.1, maxLat: 51.4 },
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
 }
 
-const VIEW_W = 860
-const VIEW_H = 410
+const DEFAULT_CENTER: L.LatLngTuple = [48.669, 19.699]
+const DEFAULT_ZOOM = 7
 
-function latToMercatorY(lat: number): number {
-  const rad = (lat * Math.PI) / 180
-  return Math.log(Math.tan(Math.PI / 4 + rad / 2))
-}
-
-function projectPoint(
-  lat: number,
-  lng: number,
-  bounds: { minLng: number; maxLng: number; minLat: number; maxLat: number }
-) {
-  const x = ((lng - bounds.minLng) / (bounds.maxLng - bounds.minLng)) * VIEW_W
-  const minY = latToMercatorY(bounds.minLat)
-  const maxY = latToMercatorY(bounds.maxLat)
-  const curY = latToMercatorY(lat)
-  const y = VIEW_H - ((curY - minY) / (maxY - minY)) * VIEW_H
-  return { x, y }
-}
-
-function ringToPath(
-  coords: Array<[number, number]>,
-  bounds: { minLng: number; maxLng: number; minLat: number; maxLat: number }
-): string {
-  return (
-    coords
-      .map(([lng, lat], idx) => {
-        const { x, y } = projectPoint(lat, lng, bounds)
-        return `${idx === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`
-      })
-      .join(' ') + ' Z'
-  )
-}
-
-// Kraje Slovenska (zjednodušené polygonové bloky [lng, lat] pre tmavý vizuál)
-const REGIONS: Array<{
-  id: string
-  label: string
-  labelPos: [number, number]
-  poly: Array<[number, number]>
-}> = [
-  {
-    id: 'BA',
-    label: 'BRATISLAVA',
-    labelPos: [17.15, 48.24],
-    poly: [
-      [16.86, 48.36], [17.16, 48.54], [17.42, 48.34], [17.34, 48.06], [17.02, 48.04],
-    ],
-  },
-  {
-    id: 'TT',
-    label: 'TRNAVA',
-    labelPos: [17.56, 48.46],
-    poly: [
-      [17.16, 48.54], [17.58, 48.84], [17.95, 48.62], [17.88, 47.76], [17.34, 48.06], [17.42, 48.34],
-    ],
-  },
-  {
-    id: 'TN',
-    label: 'TRENČÍN',
-    labelPos: [18.22, 48.92],
-    poly: [
-      [17.58, 48.84], [18.12, 49.28], [18.78, 49.24], [18.88, 48.78], [18.42, 48.56], [17.95, 48.62],
-    ],
-  },
-  {
-    id: 'NR',
-    label: 'NITRA',
-    labelPos: [18.28, 48.18],
-    poly: [
-      [17.88, 47.76], [17.95, 48.62], [18.42, 48.56], [18.88, 48.35], [18.82, 47.76],
-    ],
-  },
-  {
-    id: 'ZA',
-    label: 'ŽILINA',
-    labelPos: [19.25, 49.26],
-    poly: [
-      [18.12, 49.28], [18.88, 49.62], [19.86, 49.54], [20.12, 49.02], [19.45, 48.86], [18.88, 48.78], [18.78, 49.24],
-    ],
-  },
-  {
-    id: 'BB',
-    label: 'BANSKÁ BYSTRICA',
-    labelPos: [19.35, 48.46],
-    poly: [
-      [18.42, 48.56], [18.88, 48.78], [19.45, 48.86], [20.12, 49.02], [20.38, 48.42], [19.72, 48.04], [18.82, 47.76], [18.88, 48.35],
-    ],
-  },
-  {
-    id: 'PO',
-    label: 'PREŠOV',
-    labelPos: [21.35, 49.12],
-    poly: [
-      [20.12, 49.02], [19.86, 49.54], [21.15, 49.45], [22.54, 49.02], [22.25, 48.72], [21.12, 48.76], [20.38, 48.42],
-    ],
-  },
-  {
-    id: 'KE',
-    label: 'KOŠICE',
-    labelPos: [21.32, 48.62],
-    poly: [
-      [20.38, 48.42], [21.12, 48.76], [22.25, 48.72], [22.28, 48.36], [21.45, 48.34], [20.62, 48.18],
-    ],
-  },
+const TILE_LAYERS = [
+  'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+  'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
 ]
 
 export function ConcertsMap({ pins }: { pins: ConcertMapPin[] }) {
-  const [scope, setScope] = useState<MapScope>('SK')
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const mapContainerRef = useRef<HTMLDivElement | null>(null)
+  const mapInstanceRef = useRef<L.Map | null>(null)
+  const markersLayerRef = useRef<L.LayerGroup | null>(null)
+  const pinsRef = useRef<ConcertMapPin[]>(pins)
+  pinsRef.current = pins
 
-  const activeBounds = useMemo(() => {
-    const base = SCOPES[scope]
-    if (scope === 'SK' && pins.some((p) => p.lng < 16.5 || p.lng > 23.0 || p.lat < 47.4 || p.lat > 50.0)) {
-      return SCOPES.EU
+  const [selectedPin, setSelectedPin] = useState<ConcertMapPin | null>(null)
+  const [tileWarning, setTileWarning] = useState<string | null>(null)
+  const [mapReady, setMapReady] = useState(false)
+
+  const renderPins = (map: L.Map, layer: L.LayerGroup, currentPins: ConcertMapPin[]) => {
+    layer.clearLayers()
+
+    if (currentPins.length === 0) {
+      map.setView(DEFAULT_CENTER, DEFAULT_ZOOM, { animate: false })
+      return
     }
-    return base
-  }, [scope, pins])
 
-  const projectedPins = useMemo(
-    () => pins.map((pin) => ({ ...pin, ...projectPoint(pin.lat, pin.lng, activeBounds) })),
-    [pins, activeBounds]
-  )
+    const bounds: L.LatLngTuple[] = []
 
-  const selectedPin = projectedPins.find((p) => p.id === selectedId) ?? projectedPins[0] ?? null
+    for (const pin of currentPins) {
+      const color = pin.isPlayed ? '#E11D48' : '#4ADE80'
+      const statusLabel = pin.isPlayed ? 'Odohrané' : 'Budeme hrať'
+
+      const marker = L.circleMarker([pin.lat, pin.lng], {
+        radius: 9,
+        color: '#FFFFFF',
+        weight: 2,
+        fillColor: color,
+        fillOpacity: 0.95,
+      })
+
+      const formattedDate = new Date(pin.eventDate).toLocaleDateString('sk-SK')
+      marker.bindPopup(
+        `<div style="color:#111;min-width:155px;font-family:system-ui,sans-serif;">
+          <strong>${escapeHtml(pin.title)}</strong><br/>
+          <span>${escapeHtml(pin.location)}</span><br/>
+          <small>${escapeHtml(formattedDate)} · <b>${statusLabel}</b></small>
+        </div>`
+      )
+
+      marker.on('click', () => {
+        setSelectedPin(pin)
+      })
+
+      marker.addTo(layer)
+      bounds.push([pin.lat, pin.lng])
+    }
+
+    if (bounds.length === 1) {
+      map.setView(bounds[0], 11, { animate: false })
+    } else {
+      map.fitBounds(bounds, { padding: [32, 32], maxZoom: 11, animate: false })
+    }
+  }
+
+  useEffect(() => {
+    const container = mapContainerRef.current
+    if (!container) return
+
+    let disposed = false
+    let rafId = 0
+    let errorCount = 0
+    let fallbackAdded = false
+
+    const syncSize = () => {
+      const map = mapInstanceRef.current
+      if (!map || disposed) return
+      window.cancelAnimationFrame(rafId)
+      rafId = window.requestAnimationFrame(() => {
+        if (!disposed && mapInstanceRef.current) {
+          mapInstanceRef.current.invalidateSize({ animate: false })
+        }
+      })
+    }
+
+    const mountMap = () => {
+      if (disposed || mapInstanceRef.current) return
+      if (container.clientWidth === 0 || container.clientHeight === 0) return
+
+      const map = L.map(container, {
+        center: DEFAULT_CENTER,
+        zoom: DEFAULT_ZOOM,
+        zoomControl: true,
+        attributionControl: true,
+      })
+
+      const addLayer = (url: string, isFallback: boolean) => {
+        const layer = L.tileLayer(url, {
+          attribution: isFallback ? '&copy; OpenStreetMap' : '&copy; CARTO',
+          maxZoom: 19,
+          subdomains: 'abcd',
+        })
+
+        layer.on('tileerror', () => {
+          if (disposed) return
+          errorCount += 1
+          if (!isFallback && !fallbackAdded && errorCount >= 4) {
+            fallbackAdded = true
+            map.removeLayer(layer)
+            addLayer(TILE_LAYERS[1], true)
+          } else if (isFallback && errorCount >= 8) {
+            setTileWarning('Dlaždice mapy sa nepodarilo načítať (skontroluj pripojenie alebo CSP).')
+          }
+        })
+
+        layer.addTo(map)
+      }
+
+      addLayer(TILE_LAYERS[0], false)
+
+      const markers = L.layerGroup().addTo(map)
+      mapInstanceRef.current = map
+      markersLayerRef.current = markers
+
+      renderPins(map, markers, pinsRef.current)
+      setMapReady(true)
+      syncSize()
+      window.setTimeout(syncSize, 250)
+      window.setTimeout(syncSize, 700)
+    }
+
+    mountMap()
+
+    const observer =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            if (!mapInstanceRef.current) {
+              mountMap()
+            } else {
+              syncSize()
+            }
+          })
+        : null
+
+    observer?.observe(container)
+
+    const onResize = () => {
+      if (!mapInstanceRef.current) mountMap()
+      else syncSize()
+    }
+
+    window.addEventListener('resize', onResize)
+    window.addEventListener('orientationchange', onResize)
+
+    return () => {
+      disposed = true
+      window.cancelAnimationFrame(rafId)
+      observer?.disconnect()
+      window.removeEventListener('resize', onResize)
+      window.removeEventListener('orientationchange', onResize)
+
+      if (mapInstanceRef.current) {
+        mapInstanceRef.current.remove()
+        mapInstanceRef.current = null
+        markersLayerRef.current = null
+      }
+    }
+  }, [])
+
+  useEffect(() => {
+    const map = mapInstanceRef.current
+    const layer = markersLayerRef.current
+    if (!map || !layer) return
+
+    renderPins(map, layer, pins)
+    map.invalidateSize({ animate: false })
+  }, [pins])
+
+  const activePin = selectedPin ?? pins[0] ?? null
 
   return (
     <div
@@ -156,7 +210,7 @@ export function ConcertsMap({ pins }: { pins: ConcertMapPin[] }) {
         borderRadius: '16px',
         overflow: 'hidden',
         border: '1px solid rgba(255,255,255,0.14)',
-        background: 'linear-gradient(180deg, rgba(20,18,24,0.98) 0%, rgba(10,10,12,1) 100%)',
+        backgroundColor: '#0A0A0C',
         boxSizing: 'border-box',
       }}
     >
@@ -166,136 +220,50 @@ export function ConcertsMap({ pins }: { pins: ConcertMapPin[] }) {
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: '10px',
-          padding: '12px 14px',
+          padding: '11px 14px',
           borderBottom: '1px solid rgba(255,255,255,0.1)',
+          fontSize: '12px',
+          color: '#E4E4E7',
           flexWrap: 'wrap',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-          <strong style={{ fontSize: '14px' }}>Mapa koncertov ({pins.length})</strong>
-          <span style={{ fontSize: '11px', color: '#D4D4D8', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-            <span style={{ width: 8, height: 8, borderRadius: 999, background: '#E11D48' }} />
+        <strong style={{ fontSize: '13px' }}>Mapa koncertov ({pins.length})</strong>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+            <span style={{ width: 9, height: 9, borderRadius: 999, backgroundColor: '#E11D48' }} />
             Odohrané
           </span>
-          <span style={{ fontSize: '11px', color: '#D4D4D8', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-            <span style={{ width: 8, height: 8, borderRadius: 999, background: '#4ADE80' }} />
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+            <span style={{ width: 9, height: 9, borderRadius: 999, backgroundColor: '#4ADE80' }} />
             Budeme hrať
           </span>
         </div>
+      </div>
 
-        <div
-          style={{
-            display: 'inline-flex',
-            padding: '2px',
-            borderRadius: '9px',
-            border: '1px solid rgba(255,255,255,0.14)',
-            backgroundColor: 'rgba(255,255,255,0.04)',
-          }}
-        >
-          {(['SK', 'EU'] as MapScope[]).map((key) => {
-            const active = scope === key
-            return (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setScope(key)}
-                style={{
-                  padding: '4px 10px',
-                  borderRadius: '7px',
-                  border: 'none',
-                  fontSize: '11px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  color: active ? '#FFFFFF' : 'rgba(255,255,255,0.65)',
-                  backgroundColor: active ? 'rgba(225,29,72,0.35)' : 'transparent',
-                }}
-              >
-                {key}
-              </button>
-            )
-          })}
+      <div
+        ref={mapContainerRef}
+        style={{
+          width: '100%',
+          height: '280px',
+          minHeight: '280px',
+          position: 'relative',
+          backgroundColor: '#111216',
+        }}
+      />
+
+      {!mapReady && (
+        <div style={{ padding: '8px 14px', fontSize: '12px', color: 'rgba(255,255,255,0.65)' }}>
+          Inicializujem mapu…
         </div>
-      </div>
+      )}
 
-      {/* Pevný responzívny box, aby sa SVG nikdy nescvrklo na 0px */}
-      <div style={{ width: '100%', height: '270px', position: 'relative' }}>
-        <svg
-          viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
-          preserveAspectRatio="xMidYMid meet"
-          role="img"
-          aria-label="Mapa krajov Slovenska s koncertmi"
-          style={{
-            width: '100%',
-            height: '100%',
-            display: 'block',
-            background: 'radial-gradient(circle at 52% 48%, rgba(225,29,72,0.15), rgba(10,10,12,0.98) 72%)',
-          }}
-        >
-          {REGIONS.map((region) => {
-            const pathD = ringToPath(region.poly, activeBounds)
-            const labelPt = projectPoint(region.labelPos[1], region.labelPos[0], activeBounds)
-            const hasPinInRegion = projectedPins.some(
-              (p) => Math.hypot(p.x - labelPt.x, p.y - labelPt.y) < 95
-            )
+      {tileWarning && (
+        <div style={{ padding: '8px 14px', fontSize: '12px', color: '#FCA5A5', borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+          {tileWarning}
+        </div>
+      )}
 
-            return (
-              <g key={region.id}>
-                <path
-                  d={pathD}
-                  fill={hasPinInRegion ? 'rgba(225,29,72,0.13)' : 'rgba(255,255,255,0.04)'}
-                  stroke="rgba(255,255,255,0.28)"
-                  strokeWidth="1.5"
-                />
-                <text
-                  x={labelPt.x}
-                  y={labelPt.y}
-                  textAnchor="middle"
-                  fontSize="10"
-                  letterSpacing="0.08em"
-                  fill="rgba(255,255,255,0.42)"
-                  fontFamily="system-ui, sans-serif"
-                >
-                  {region.label}
-                </text>
-              </g>
-            )
-          })}
-
-          {projectedPins.map((pin) => {
-            const isSelected = selectedPin?.id === pin.id
-            const color = pin.isPlayed ? '#E11D48' : '#4ADE80'
-
-            return (
-              <g
-                key={pin.id}
-                transform={`translate(${pin.x}, ${pin.y})`}
-                onClick={() => setSelectedId(pin.id)}
-                style={{ cursor: 'pointer' }}
-              >
-                {isSelected && (
-                  <circle r="18" fill="none" stroke={color} strokeOpacity="0.45" strokeWidth="2" />
-                )}
-                <circle r={isSelected ? 9.5 : 7.5} fill={color} stroke="#0A0A0C" strokeWidth="2.5" />
-                <text
-                  x="0"
-                  y={isSelected ? -16 : -13}
-                  textAnchor="middle"
-                  fontSize="12"
-                  fontWeight="700"
-                  fill="#FFFFFF"
-                  paintOrder="stroke"
-                  stroke="#0A0A0C"
-                  strokeWidth="4"
-                >
-                  {pin.location.split(',')[0]}
-                </text>
-              </g>
-            )
-          })}
-        </svg>
-      </div>
-
-      {selectedPin && (
+      {activePin && (
         <div
           style={{
             padding: '10px 14px',
@@ -308,20 +276,20 @@ export function ConcertsMap({ pins }: { pins: ConcertMapPin[] }) {
           }}
         >
           <div style={{ minWidth: 0 }}>
-            <strong style={{ color: '#FFFFFF', fontSize: '13px' }}>{selectedPin.title}</strong>
+            <strong style={{ color: '#FFFFFF' }}>{activePin.title}</strong>
             <div style={{ color: 'rgba(255,255,255,0.68)' }}>
-              {selectedPin.location} · {new Date(selectedPin.eventDate).toLocaleDateString('sk-SK')}
+              {activePin.location} · {new Date(activePin.eventDate).toLocaleDateString('sk-SK')}
             </div>
           </div>
           <span
             style={{
               fontSize: '11px',
               fontWeight: 700,
-              color: selectedPin.isPlayed ? '#FDA4AF' : '#4ADE80',
+              color: activePin.isPlayed ? '#FDA4AF' : '#4ADE80',
               whiteSpace: 'nowrap',
             }}
           >
-            {selectedPin.isPlayed ? 'Odohrané' : 'Budeme hrať'}
+            {activePin.isPlayed ? 'Odohrané' : 'Budeme hrať'}
           </span>
         </div>
       )}
