@@ -1,6 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
-import L from 'leaflet'
-import 'leaflet/dist/leaflet.css'
+import { useMemo, useState } from 'react'
 
 export interface ConcertMapPin {
   id: string
@@ -12,186 +10,56 @@ export interface ConcertMapPin {
   isPlayed: boolean
 }
 
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
+// Hrubý orez pre strednú Európu (SK / CZ / AT / HU / PL) – presný na prehľad koncertov
+const BOUNDS = {
+  minLng: 11.5,
+  maxLng: 24.5,
+  minLat: 45.8,
+  maxLat: 51.4,
 }
 
-const DEFAULT_CENTER: L.LatLngTuple = [48.669, 19.699]
-const DEFAULT_ZOOM = 7
+const WIDTH = 640
+const HEIGHT = 300
+
+function projectToSvg(lat: number, lng: number) {
+  const clampedLng = Math.max(BOUNDS.minLng, Math.min(BOUNDS.maxLng, lng))
+  const clampedLat = Math.max(BOUNDS.minLat, Math.min(BOUNDS.maxLat, lat))
+
+  const x = ((clampedLng - BOUNDS.minLng) / (BOUNDS.maxLng - BOUNDS.minLng)) * WIDTH
+  const y = HEIGHT - ((clampedLat - BOUNDS.minLat) / (BOUNDS.maxLat - BOUNDS.minLat)) * HEIGHT
+  return { x, y }
+}
+
+// Zjednodušený obrys Slovenska pre orientáciu v tmavom štýle
+const SLOVAKIA_OUTLINE =
+  'M 164 218 L 222 198 L 296 184 L 385 162 L 478 145 L 555 168 L 598 205 L 585 246 L 520 264 L 448 258 L 368 268 L 282 260 L 204 248 Z'
 
 export function ConcertsMap({ pins }: { pins: ConcertMapPin[] }) {
-  const mapContainerRef = useRef<HTMLDivElement | null>(null)
-  const mapInstanceRef = useRef<L.Map | null>(null)
-  const markersLayerRef = useRef<L.LayerGroup | null>(null)
-  const pinsRef = useRef<ConcertMapPin[]>(pins)
-  pinsRef.current = pins
+  const [selectedId, setSelectedId] = useState<string | null>(null)
 
-  const [tileErrorCount, setTileErrorCount] = useState(0)
+  const projectedPins = useMemo(
+    () =>
+      pins.map((pin) => ({
+        ...pin,
+        ...projectToSvg(pin.lat, pin.lng),
+      })),
+    [pins]
+  )
 
-  const fitPins = (map: L.Map, layer: L.LayerGroup, currentPins: ConcertMapPin[]) => {
-    layer.clearLayers()
-
-    if (currentPins.length === 0) {
-      map.setView(DEFAULT_CENTER, DEFAULT_ZOOM, { animate: false })
-      return
-    }
-
-    const bounds: L.LatLngTuple[] = []
-
-    for (const pin of currentPins) {
-      const color = pin.isPlayed ? '#E11D48' : '#22C55E'
-      const statusLabel = pin.isPlayed ? 'Odohrané' : 'Budeme hrať'
-
-      const marker = L.circleMarker([pin.lat, pin.lng], {
-        radius: 9,
-        color: '#FFFFFF',
-        weight: 2,
-        fillColor: color,
-        fillOpacity: 0.95,
-      })
-
-      const formattedDate = new Date(pin.eventDate).toLocaleDateString('sk-SK')
-      marker.bindPopup(
-        `<div style="color:#111;min-width:150px;">
-          <strong>${escapeHtml(pin.title)}</strong><br/>
-          <span>${escapeHtml(pin.location)}</span><br/>
-          <small>${escapeHtml(formattedDate)} · <b>${statusLabel}</b></small>
-        </div>`
-      )
-
-      marker.addTo(layer)
-      bounds.push([pin.lat, pin.lng])
-    }
-
-    if (bounds.length === 1) {
-      map.setView(bounds[0], 11, { animate: false })
-    } else {
-      map.fitBounds(bounds, { padding: [32, 32], maxZoom: 12, animate: false })
-    }
-  }
-
-  useEffect(() => {
-    const container = mapContainerRef.current
-    if (!container) return
-
-    let disposed = false
-    let rafId = 0
-
-    const syncSize = () => {
-      const map = mapInstanceRef.current
-      if (!map || disposed) return
-      window.cancelAnimationFrame(rafId)
-      rafId = window.requestAnimationFrame(() => {
-        if (!disposed && mapInstanceRef.current) {
-          mapInstanceRef.current.invalidateSize({ animate: false })
-        }
-      })
-    }
-
-    const initMap = () => {
-      if (disposed || mapInstanceRef.current) return
-      if (container.clientWidth === 0 || container.clientHeight === 0) return
-
-      const map = L.map(container, {
-        center: DEFAULT_CENTER,
-        zoom: DEFAULT_ZOOM,
-        zoomControl: true,
-      })
-
-      const tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; OpenStreetMap',
-        maxZoom: 18,
-      })
-
-      tileLayer.on('tileerror', () => {
-        if (!disposed) {
-          setTileErrorCount((c) => c + 1)
-        }
-      })
-
-      tileLayer.addTo(map)
-
-      const layer = L.layerGroup().addTo(map)
-      mapInstanceRef.current = map
-      markersLayerRef.current = layer
-
-      fitPins(map, layer, pinsRef.current)
-      syncSize()
-      setTimeout(syncSize, 250)
-    }
-
-    initMap()
-
-    const resizeObserver =
-      typeof ResizeObserver !== 'undefined'
-        ? new ResizeObserver(() => {
-            if (!mapInstanceRef.current) {
-              initMap()
-            } else {
-              fitPins(mapInstanceRef.current, markersLayerRef.current!, pinsRef.current)
-              syncSize()
-            }
-          })
-        : null
-
-    resizeObserver?.observe(container)
-
-    const onViewportChange = () => {
-      if (!mapInstanceRef.current) initMap()
-      else syncSize()
-    }
-
-    window.addEventListener('resize', onViewportChange)
-    window.addEventListener('orientationchange', onViewportChange)
-
-    return () => {
-      disposed = true
-      window.cancelAnimationFrame(rafId)
-      resizeObserver?.disconnect()
-      window.removeEventListener('resize', onViewportChange)
-      window.removeEventListener('orientationchange', onViewportChange)
-
-      if (mapInstanceRef.current) {
-        mapInstanceRef.current.remove()
-        mapInstanceRef.current = null
-        markersLayerRef.current = null
-      }
-    }
-  }, [])
-
-  useEffect(() => {
-    const map = mapInstanceRef.current
-    const layer = markersLayerRef.current
-    if (!map || !layer) return
-
-    fitPins(map, layer, pins)
-    map.invalidateSize({ animate: false })
-  }, [pins])
+  const selectedPin =
+    projectedPins.find((p) => p.id === selectedId) ?? projectedPins[0] ?? null
 
   return (
     <div
       style={{
         width: '100%',
-        maxWidth: '100%',
-        minWidth: 0,
         borderRadius: '14px',
         overflow: 'hidden',
         border: '1px solid rgba(255,255,255,0.14)',
-        backgroundColor: '#121216',
+        backgroundColor: '#0A0A0C',
         boxSizing: 'border-box',
       }}
     >
-      <style>{`
-        .coldblooded-leaflet .leaflet-tile-pane {
-          filter: invert(92%) hue-rotate(180deg) brightness(95%) contrast(90%);
-        }
-      `}</style>
-
       <div
         style={{
           display: 'flex',
@@ -205,35 +73,151 @@ export function ConcertsMap({ pins }: { pins: ConcertMapPin[] }) {
           flexWrap: 'wrap',
         }}
       >
-        <strong style={{ fontSize: '13px' }}>Mapa koncertov ({pins.length})</strong>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}>
-            <span style={{ width: '10px', height: '10px', borderRadius: '999px', backgroundColor: '#E11D48', display: 'inline-block' }} />
+        <strong style={{ fontSize: '13px', letterSpacing: '0.02em' }}>
+          Mapa koncertov ({pins.length})
+        </strong>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+            <span
+              style={{
+                width: '9px',
+                height: '9px',
+                borderRadius: '999px',
+                backgroundColor: '#E11D48',
+              }}
+            />
             Odohrané
           </span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}>
-            <span style={{ width: '10px', height: '10px', borderRadius: '999px', backgroundColor: '#22C55E', display: 'inline-block' }} />
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+            <span
+              style={{
+                width: '9px',
+                height: '9px',
+                borderRadius: '999px',
+                backgroundColor: '#4ADE80',
+              }}
+            />
             Budeme hrať
           </span>
         </div>
       </div>
 
-      <div
-        ref={mapContainerRef}
-        className="coldblooded-leaflet"
+      <svg
+        viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+        role="img"
+        aria-label="Mapa koncertov COLDBLOODED Hub"
         style={{
-          height: '290px',
-          minHeight: '290px',
+          display: 'block',
           width: '100%',
-          maxWidth: '100%',
-          position: 'relative',
-          overflow: 'hidden',
+          height: '220px',
+          background:
+            'radial-gradient(circle at 50% 45%, rgba(225,29,72,0.12), rgba(10,10,12,0.98) 72%)',
         }}
-      />
+      >
+        {/* Jemná mriežka */}
+        {[60, 120, 180, 240].map((y) => (
+          <line
+            key={`h-${y}`}
+            x1={0}
+            y1={y}
+            x2={WIDTH}
+            y2={y}
+            stroke="rgba(255,255,255,0.05)"
+            strokeDasharray="4 6"
+          />
+        ))}
+        {[120, 240, 360, 480].map((x) => (
+          <line
+            key={`v-${x}`}
+            x1={x}
+            y1={0}
+            x2={x}
+            y2={HEIGHT}
+            stroke="rgba(255,255,255,0.05)"
+            strokeDasharray="4 6"
+          />
+        ))}
 
-      {tileErrorCount > 3 && (
-        <div style={{ padding: '8px 14px', fontSize: '12px', color: '#FCA5A5', borderTop: '1px solid rgba(255,255,255,0.08)' }}>
-          Nepodarilo sa načítať niektoré dlaždice mapy (skontroluj sieť alebo tile server).
+        {/* Silueta regiónu */}
+        <path
+          d={SLOVAKIA_OUTLINE}
+          fill="rgba(255,255,255,0.04)"
+          stroke="rgba(255,255,255,0.22)"
+          strokeWidth="1.5"
+        />
+
+        {/* Piny koncertov */}
+        {projectedPins.map((pin) => {
+          const isSelected = selectedPin?.id === pin.id
+          const fill = pin.isPlayed ? '#E11D48' : '#4ADE80'
+
+          return (
+            <g
+              key={pin.id}
+              transform={`translate(${pin.x}, ${pin.y})`}
+              onClick={() => setSelectedId(pin.id)}
+              style={{ cursor: 'pointer' }}
+            >
+              {isSelected && (
+                <circle
+                  r={15}
+                  fill="none"
+                  stroke={fill}
+                  strokeOpacity={0.45}
+                  strokeWidth="2"
+                />
+              )}
+              <circle
+                r={isSelected ? 8 : 6.5}
+                fill={fill}
+                stroke="#0A0A0C"
+                strokeWidth="2"
+              />
+            </g>
+          )
+        })}
+      </svg>
+
+      {selectedPin ? (
+        <div
+          style={{
+            padding: '10px 14px',
+            borderTop: '1px solid rgba(255,255,255,0.1)',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '10px',
+            fontSize: '12px',
+          }}
+        >
+          <div style={{ minWidth: 0 }}>
+            <strong style={{ color: '#FFFFFF' }}>{selectedPin.title}</strong>
+            <div style={{ color: 'rgba(255,255,255,0.68)' }}>
+              {selectedPin.location} ·{' '}
+              {new Date(selectedPin.eventDate).toLocaleDateString('sk-SK')}
+            </div>
+          </div>
+          <span
+            style={{
+              fontSize: '11px',
+              fontWeight: 600,
+              color: selectedPin.isPlayed ? '#FDA4AF' : '#4ADE80',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {selectedPin.isPlayed ? 'Odohrané' : 'Budeme hrať'}
+          </span>
+        </div>
+      ) : (
+        <div
+          style={{
+            padding: '10px 14px',
+            borderTop: '1px solid rgba(255,255,255,0.1)',
+            fontSize: '12px',
+            color: 'rgba(255,255,255,0.6)',
+          }}
+        >
+          Žiadne koncerty so súradnicami.
         </div>
       )}
     </div>
