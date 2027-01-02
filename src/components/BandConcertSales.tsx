@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
-import { Check, ReceiptText, RotateCcw, X } from 'lucide-react'
+import { Check, Lock, ReceiptText, RotateCcw, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 
 interface BandConcertSalesProps {
@@ -26,18 +26,14 @@ interface EventOption {
   location: string | null
 }
 
-interface FinanceTxRow {
-  id: string
-  type: 'income' | 'expense' | string
-  amount: number | string
-}
-
 interface ConcertSaleRow {
   id: string
   event_title?: string | null
   total_amount?: number | string | null
   total_pieces?: number | null
   note?: string | null
+  closing_note?: string | null
+  closed_at?: string | null
   created_at?: string | null
 }
 
@@ -99,11 +95,11 @@ const INPUT_STYLE: CSSProperties = {
 export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertSalesProps) {
   const [items, setItems] = useState<MerchItemRow[]>([])
   const [events, setEvents] = useState<EventOption[]>([])
-  const [transactions, setTransactions] = useState<FinanceTxRow[]>([])
   const [salesHistory, setSalesHistory] = useState<ConcertSaleRow[]>([])
 
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
+  const [closingBusy, setClosingBusy] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [toastMsg, setToastMsg] = useState<string | null>(null)
 
@@ -115,19 +111,20 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
   const [lastReceipt, setLastReceipt] = useState<LastReceipt | null>(null)
 
   const [summaryOpen, setSummaryOpen] = useState(false)
+  const [summaryTab, setSummaryTab] = useState<'current' | 'all'>('current')
   const [closingNote, setClosingNote] = useState('')
 
   const showToast = (msg: string) => {
     setToastMsg(msg)
     window.setTimeout(() => {
       setToastMsg((prev) => (prev === msg ? null : prev))
-    }, 3600)
+    }, 3800)
   }
 
   const loadAll = useCallback(async () => {
     setErrorMsg(null)
     try {
-      const [merchRes, eventsRes, txRes, salesRes] = await Promise.all([
+      const [merchRes, eventsRes, salesRes] = await Promise.all([
         supabase
           .from('merch_items')
           .select('id, title, category, variant, stock_qty, min_stock, price_eur')
@@ -138,12 +135,11 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
           .select('id, title, event_date, location')
           .order('event_date', { ascending: false })
           .limit(30),
-        supabase.from('band_transactions').select('id, type, amount').limit(300),
         supabase
           .from('concert_sales')
-          .select('id, event_title, total_amount, total_pieces, note, created_at')
+          .select('id, event_title, total_amount, total_pieces, note, closing_note, closed_at, created_at')
           .order('created_at', { ascending: false })
-          .limit(20),
+          .limit(100),
       ])
 
       if (merchRes.error) {
@@ -168,10 +164,6 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
         }
       }
 
-      if (!txRes.error && txRes.data) {
-        setTransactions(txRes.data as FinanceTxRow[])
-      }
-
       if (!salesRes.error && salesRes.data) {
         setSalesHistory(salesRes.data as ConcertSaleRow[])
       }
@@ -186,12 +178,18 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
     void loadAll()
   }, [loadAll])
 
-  const kasaBalance = useMemo(() => {
-    return transactions.reduce((sum, tx) => {
-      const amt = toNum(tx.amount)
-      return tx.type === 'expense' ? sum - amt : sum + amt
-    }, 0)
-  }, [transactions])
+  const openSales = useMemo(() => salesHistory.filter((s) => !s.closed_at), [salesHistory])
+  const closedSales = useMemo(() => salesHistory.filter((s) => Boolean(s.closed_at)), [salesHistory])
+
+  const openBalance = useMemo(
+    () => openSales.reduce((sum, s) => sum + toNum(s.total_amount), 0),
+    [openSales],
+  )
+
+  const allSalesTotal = useMemo(
+    () => salesHistory.reduce((sum, s) => sum + toNum(s.total_amount), 0),
+    [salesHistory],
+  )
 
   const categorizedItems = useMemo(() => {
     const map = {} as Record<MerchCategory, MerchItemRow[]>
@@ -222,14 +220,16 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
     return { pieces, total, lines }
   }, [items, cart])
 
-  const paidAmount = useMemo(() => {
-    const parsed = toNum(paidInput)
-    return parsed > 0 ? parsed : 0
-  }, [paidInput])
+  const trimmedPaid = paidInput.replace(',', '.').trim()
+  const hasPaidInput =
+    trimmedPaid.length > 0 && Number.isFinite(Number(trimmedPaid)) && Number(trimmedPaid) > 0
+  const paidAmount = hasPaidInput ? Number(trimmedPaid) : 0
 
   const diffAmount = Number((paidAmount - cartSummary.total).toFixed(2))
-  const isUnderpaid = cartSummary.total > 0 && paidAmount > 0 && diffAmount < 0
-  const changeDue = cartSummary.total > 0 && paidAmount >= cartSummary.total ? diffAmount : 0
+  const isMissingPayment = cartSummary.pieces > 0 && !hasPaidInput
+  const isUnderpaid = cartSummary.total > 0 && hasPaidInput && diffAmount < 0
+  const changeDue = cartSummary.total > 0 && hasPaidInput && diffAmount >= 0 ? diffAmount : 0
+  const canCompleteSale = !submitting && cartSummary.pieces > 0 && hasPaidInput && !isUnderpaid
 
   const activeEventLabel = useMemo(() => {
     const custom = customEventTitle.trim()
@@ -270,13 +270,12 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
   }
 
   const handleCompleteSale = async () => {
-    if (submitting || cartSummary.pieces === 0 || isUnderpaid) return
+    if (!canCompleteSale) return
 
     setSubmitting(true)
     setErrorMsg(null)
 
-    const effectivePaid = paidAmount > 0 ? paidAmount : cartSummary.total
-    const change = Number((effectivePaid - cartSummary.total).toFixed(2))
+    const change = Number((paidAmount - cartSummary.total).toFixed(2))
     const summaryText = cartSummary.lines
       .map((l) => `${formatItemLabel(l.item)} ×${l.qty}`)
       .join(', ')
@@ -294,19 +293,19 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
         p_items: rpcItems,
         p_total_amount: cartSummary.total,
         p_total_pieces: cartSummary.pieces,
-        p_note: closingNote.trim() || null,
+        p_note: null,
         p_user_id: currentUserId || null,
       })
 
       if (rpcError) {
-        throw new Error(`Uzávierka zlyhala: ${rpcError.message}`)
+        throw new Error(`Uloženie predaja zlyhalo: ${rpcError.message}`)
       }
 
       setLastReceipt({
         time: new Date().toLocaleTimeString('sk-SK', { hour: '2-digit', minute: '2-digit' }),
         summary: `${summaryText} · ${formatEur(cartSummary.total)}`,
         total: cartSummary.total,
-        paid: effectivePaid,
+        paid: paidAmount,
         change,
       })
 
@@ -321,10 +320,37 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
     }
   }
 
-  const sessionTotal = useMemo(
-    () => salesHistory.reduce((sum, s) => sum + toNum(s.total_amount), 0),
-    [salesHistory],
-  )
+  const handleCloseSession = async () => {
+    if (closingBusy || openSales.length === 0) return
+    setClosingBusy(true)
+    setErrorMsg(null)
+
+    const openIds = openSales.map((s) => s.id)
+    const closedAt = new Date().toISOString()
+
+    try {
+      const { error } = await supabase
+        .from('concert_sales')
+        .update({
+          closed_at: closedAt,
+          closing_note: closingNote.trim() || null,
+        })
+        .in('id', openIds)
+
+      if (error) {
+        throw new Error(`Uzávierka zlyhala: ${error.message}`)
+      }
+
+      setClosingNote('')
+      setSummaryTab('all')
+      showToast(`Uzávierka uložená (${formatEur(openBalance)}) · Kasa ide od 0,00 €`)
+      await loadAll()
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Nepodarilo sa uložiť uzávierku.')
+    } finally {
+      setClosingBusy(false)
+    }
+  }
 
   return (
     <div
@@ -339,7 +365,7 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
         boxSizing: 'border-box',
       }}
     >
-      {/* Kompaktná lišta kasy + akcie */}
+      {/* Lišta aktuálneho úseku (po uzávierke ide od 0,00 €) */}
       <div
         style={{
           ...CARD_STYLE,
@@ -351,10 +377,10 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
       >
         <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: '10.5px', fontWeight: 800, color: '#A1A1AA', letterSpacing: '0.06em' }}>
-            KAPELNÁ KASA
+            AKTUÁLNY ÚSEK · KASA
           </div>
           <div style={{ fontSize: '17px', fontWeight: 900, color: '#86EFAC' }}>
-            {formatEur(kasaBalance)}
+            {formatEur(openBalance)}
           </div>
         </div>
 
@@ -377,7 +403,7 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
             }}
           >
             <ReceiptText size={14} />
-            Uzávierka ({salesHistory.length})
+            Uzávierky ({closedSales.length})
           </button>
           <button
             type="button"
@@ -482,7 +508,7 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
         />
       </div>
 
-      {/* 1. Kategórie (3 stĺpce na mobile) + položky */}
+      {/* 1. Kategórie + položky */}
       <div style={CARD_STYLE}>
         <div style={{ fontSize: '11px', fontWeight: 900, letterSpacing: '0.08em', color: '#FCA5A5' }}>
           1. VYBER MERCH
@@ -640,11 +666,11 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
         )}
       </div>
 
-      {/* 2. Košík a výdavok */}
+      {/* 2. Košík a povinná platba */}
       <div style={CARD_STYLE}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div style={{ fontSize: '11px', fontWeight: 900, letterSpacing: '0.08em', color: '#FCA5A5' }}>
-            2. KOŠÍK A VÝDAVOK
+            2. KOŠÍK A PLATBA ZÁKAZNÍKA
           </div>
           <span style={{ fontSize: '11.5px', color: '#A1A1AA' }}>{cartSummary.pieces} ks</span>
         </div>
@@ -708,17 +734,21 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
               borderRadius: '11px',
               border: isUnderpaid
                 ? '1px solid rgba(245, 158, 11, 0.6)'
-                : '1px solid rgba(34, 197, 94, 0.55)',
+                : hasPaidInput
+                  ? '1px solid rgba(34, 197, 94, 0.55)'
+                  : '1px solid rgba(255,255,255,0.14)',
               backgroundColor: isUnderpaid
                 ? 'rgba(245, 158, 11, 0.16)'
-                : 'rgba(34, 197, 94, 0.16)',
+                : hasPaidInput
+                  ? 'rgba(34, 197, 94, 0.16)'
+                  : 'rgba(255,255,255,0.03)',
             }}
           >
             <div
               style={{
                 fontSize: '10px',
                 fontWeight: 800,
-                color: isUnderpaid ? '#FDE68A' : '#BBF7D0',
+                color: isUnderpaid ? '#FDE68A' : hasPaidInput ? '#BBF7D0' : '#A1A1AA',
               }}
             >
               {isUnderpaid ? 'CHÝBA' : 'VYDAŤ'}
@@ -727,7 +757,7 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
               style={{
                 fontSize: '20px',
                 fontWeight: 900,
-                color: isUnderpaid ? '#FCD34D' : '#86EFAC',
+                color: isUnderpaid ? '#FCD34D' : hasPaidInput ? '#86EFAC' : '#D4D4D8',
               }}
             >
               {formatEur(isUnderpaid ? Math.abs(diffAmount) : changeDue)}
@@ -742,8 +772,15 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
             step="0.5"
             value={paidInput}
             onChange={(e) => setPaidInput(e.target.value)}
-            placeholder="Zaplatil zákazník (€)"
-            style={{ ...INPUT_STYLE, fontSize: '16px', fontWeight: 900 }}
+            placeholder="Povinné: koľko zaplatil zákazník (€)"
+            style={{
+              ...INPUT_STYLE,
+              fontSize: '16px',
+              fontWeight: 900,
+              border: isMissingPayment
+                ? '1px solid rgba(239, 68, 68, 0.7)'
+                : '1px solid rgba(255, 255, 255, 0.22)',
+            }}
           />
           <button
             type="button"
@@ -802,7 +839,7 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
         </div>
       </div>
 
-      {/* 3. Spodný akčný pruh */}
+      {/* 3. Dokončiť (zablokované bez zadanej platby) */}
       <div
         style={{
           position: 'sticky',
@@ -821,14 +858,20 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
       >
         <div>
           <div style={{ fontSize: '10.5px', color: '#A1A1AA' }}>{cartSummary.pieces} ks</div>
-          <div style={{ fontSize: '14.5px', fontWeight: 900 }}>
-            {isUnderpaid ? `Chýba: ${formatEur(Math.abs(diffAmount))}` : `Vydať: ${formatEur(changeDue)}`}
+          <div style={{ fontSize: '13.5px', fontWeight: 900 }}>
+            {cartSummary.pieces === 0
+              ? 'Vyber položky'
+              : isMissingPayment
+                ? 'Zadaj sumu od zákazníka'
+                : isUnderpaid
+                  ? `Chýba: ${formatEur(Math.abs(diffAmount))}`
+                  : `Vydať: ${formatEur(changeDue)}`}
           </div>
         </div>
 
         <button
           type="button"
-          disabled={submitting || cartSummary.pieces === 0 || isUnderpaid}
+          disabled={!canCompleteSale}
           onClick={() => void handleCompleteSale()}
           style={{
             display: 'inline-flex',
@@ -837,19 +880,20 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
             padding: '10px 15px',
             borderRadius: '11px',
             border: 'none',
-            backgroundColor: '#E11D48',
+            backgroundColor: canCompleteSale ? '#E11D48' : '#3F3F46',
             color: '#FFFFFF',
             fontWeight: 900,
             fontSize: '13.5px',
-            cursor: submitting || cartSummary.pieces === 0 || isUnderpaid ? 'not-allowed' : 'pointer',
-            opacity: submitting || cartSummary.pieces === 0 || isUnderpaid ? 0.45 : 1,
+            cursor: canCompleteSale ? 'pointer' : 'not-allowed',
+            opacity: canCompleteSale ? 1 : 0.65,
           }}
         >
-          <Check size={16} />
+          {canCompleteSale ? <Check size={16} /> : <Lock size={15} />}
           {submitting ? 'Ukladám…' : 'Dokončiť'}
         </button>
       </div>
 
+      {/* Modál: Aktuálny úsek + Všetky uzávierky */}
       {summaryOpen && (
         <div
           style={{
@@ -866,14 +910,14 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
             style={{
               ...CARD_STYLE,
               width: '100%',
-              maxWidth: '540px',
-              maxHeight: '85dvh',
+              maxWidth: '560px',
+              maxHeight: '86dvh',
               overflowY: 'auto',
               backgroundColor: '#121218',
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <strong style={{ fontSize: '15px' }}>Uzávierka večera</strong>
+              <strong style={{ fontSize: '15px' }}>Uzávierky</strong>
               <button
                 type="button"
                 onClick={() => setSummaryOpen(false)}
@@ -890,49 +934,147 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
               </button>
             </div>
 
-            <div style={{ fontSize: '11.5px', color: '#A1A1AA' }}>{activeEventLabel}</div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+              <button
+                type="button"
+                onClick={() => setSummaryTab('current')}
+                style={{
+                  padding: '8px',
+                  borderRadius: '9px',
+                  border: summaryTab === 'current' ? '1px solid #EF4444' : '1px solid rgba(255,255,255,0.14)',
+                  backgroundColor:
+                    summaryTab === 'current' ? 'rgba(153,27,27,0.4)' : 'rgba(255,255,255,0.04)',
+                  color: '#fff',
+                  fontWeight: 800,
+                  fontSize: '12px',
+                  cursor: 'pointer',
+                }}
+              >
+                Aktuálny úsek ({openSales.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSummaryTab('all')}
+                style={{
+                  padding: '8px',
+                  borderRadius: '9px',
+                  border: summaryTab === 'all' ? '1px solid #EF4444' : '1px solid rgba(255,255,255,0.14)',
+                  backgroundColor: summaryTab === 'all' ? 'rgba(153,27,27,0.4)' : 'rgba(255,255,255,0.04)',
+                  color: '#fff',
+                  fontWeight: 800,
+                  fontSize: '12px',
+                  cursor: 'pointer',
+                }}
+              >
+                Všetky uzávierky ({closedSales.length})
+              </button>
+            </div>
 
-            {salesHistory.length === 0 ? (
-              <div style={{ fontSize: '12.5px', color: '#A1A1AA' }}>
-                Zatiaľ žiadne uložené uzávierky v `concert_sales`.
-              </div>
-            ) : (
-              salesHistory.map((row) => (
-                <div
-                  key={row.id}
+            {summaryTab === 'current' ? (
+              <>
+                <div style={{ fontSize: '11.5px', color: '#A1A1AA' }}>{activeEventLabel}</div>
+
+                {openSales.length === 0 ? (
+                  <div style={{ fontSize: '12.5px', color: '#A1A1AA' }}>
+                    Žiadne neuzavreté predaje. Kasa je na 0,00 €.
+                  </div>
+                ) : (
+                  openSales.map((row) => (
+                    <div
+                      key={row.id}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        gap: '10px',
+                        padding: '7px 0',
+                        borderBottom: '1px solid rgba(255,255,255,0.08)',
+                        fontSize: '12.5px',
+                      }}
+                    >
+                      <div>
+                        <strong>{row.event_title || 'Koncert'}</strong>
+                        <div style={{ fontSize: '11px', color: '#A1A1AA' }}>
+                          {row.total_pieces ?? 0} ks
+                          {row.created_at ? ` · ${new Date(row.created_at).toLocaleString('sk-SK')}` : ''}
+                        </div>
+                      </div>
+                      <strong style={{ color: '#86EFAC' }}>{formatEur(toNum(row.total_amount))}</strong>
+                    </div>
+                  ))
+                )}
+
+                <textarea
+                  rows={2}
+                  value={closingNote}
+                  onChange={(e) => setClosingNote(e.target.value)}
+                  placeholder="Poznámka k uzávierke (napr. provízia klubu)"
+                  style={INPUT_STYLE}
+                />
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: '12.5px', color: '#A1A1AA' }}>Súčet na uzavretie</span>
+                  <strong style={{ fontSize: '17px', color: '#86EFAC' }}>{formatEur(openBalance)}</strong>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={closingBusy || openSales.length === 0}
+                  onClick={() => void handleCloseSession()}
                   style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    gap: '10px',
-                    padding: '7px 0',
-                    borderBottom: '1px solid rgba(255,255,255,0.08)',
-                    fontSize: '12.5px',
+                    padding: '11px',
+                    borderRadius: '10px',
+                    border: 'none',
+                    backgroundColor: openSales.length > 0 ? '#E11D48' : '#3F3F46',
+                    color: '#FFFFFF',
+                    fontWeight: 900,
+                    cursor: openSales.length > 0 ? 'pointer' : 'not-allowed',
                   }}
                 >
-                  <div>
-                    <strong>{row.event_title || 'Koncert'}</strong>
-                    <div style={{ fontSize: '11px', color: '#A1A1AA' }}>
-                      {row.total_pieces ?? 0} ks
-                      {row.created_at ? ` · ${new Date(row.created_at).toLocaleString('sk-SK')}` : ''}
-                    </div>
+                  {closingBusy ? 'Ukladám uzávierku…' : 'Urobiť uzávierku a vynulovať kasu'}
+                </button>
+              </>
+            ) : (
+              <>
+                {closedSales.length === 0 ? (
+                  <div style={{ fontSize: '12.5px', color: '#A1A1AA' }}>
+                    Zatiaľ nebola uložená žiadna uzávierka.
                   </div>
-                  <strong style={{ color: '#86EFAC' }}>{formatEur(toNum(row.total_amount))}</strong>
+                ) : (
+                  closedSales.map((row) => (
+                    <div
+                      key={row.id}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        gap: '10px',
+                        padding: '8px 0',
+                        borderBottom: '1px solid rgba(255,255,255,0.08)',
+                        fontSize: '12.5px',
+                      }}
+                    >
+                      <div>
+                        <strong>{row.event_title || 'Koncert'}</strong>
+                        <div style={{ fontSize: '11px', color: '#A1A1AA' }}>
+                          {row.total_pieces ?? 0} ks
+                          {row.closed_at
+                            ? ` · uzavreté ${new Date(row.closed_at).toLocaleString('sk-SK')}`
+                            : ''}
+                        </div>
+                        {row.closing_note && (
+                          <div style={{ fontSize: '11px', color: '#FDE68A' }}>{row.closing_note}</div>
+                        )}
+                      </div>
+                      <strong style={{ color: '#86EFAC' }}>{formatEur(toNum(row.total_amount))}</strong>
+                    </div>
+                  ))
+                )}
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: '12.5px', color: '#A1A1AA' }}>Celkový obrat (všetky záznamy)</span>
+                  <strong style={{ fontSize: '17px', color: '#86EFAC' }}>{formatEur(allSalesTotal)}</strong>
                 </div>
-              ))
+              </>
             )}
-
-            <textarea
-              rows={2}
-              value={closingNote}
-              onChange={(e) => setClosingNote(e.target.value)}
-              placeholder="Poznámka k uzávierke (napr. provízia klubu)"
-              style={INPUT_STYLE}
-            />
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: '12.5px', color: '#A1A1AA' }}>Súčet uložených uzávierok</span>
-              <strong style={{ fontSize: '17px', color: '#86EFAC' }}>{formatEur(sessionTotal)}</strong>
-            </div>
 
             {onGoToFinances && (
               <button
@@ -944,8 +1086,8 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
                 style={{
                   padding: '10px',
                   borderRadius: '10px',
-                  border: 'none',
-                  backgroundColor: '#E11D48',
+                  border: '1px solid rgba(255,255,255,0.16)',
+                  backgroundColor: 'rgba(255,255,255,0.06)',
                   color: '#FFFFFF',
                   fontWeight: 800,
                   cursor: 'pointer',
