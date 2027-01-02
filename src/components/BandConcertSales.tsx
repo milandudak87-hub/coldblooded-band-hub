@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
-import { Check, Lock, ReceiptText, RotateCcw, X } from 'lucide-react'
+import { Check, Lock, ReceiptText, RotateCcw, Trash2, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 
 interface BandConcertSalesProps {
@@ -100,6 +100,9 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [closingBusy, setClosingBusy] = useState(false)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [deletingAll, setDeletingAll] = useState(false)
+  const [confirmDeleteAll, setConfirmDeleteAll] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [toastMsg, setToastMsg] = useState<string | null>(null)
 
@@ -354,6 +357,43 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
     }
   }
 
+  const handleDeleteSale = async (row: ConcertSaleRow) => {
+    if (deletingId || deletingAll) return
+    setDeletingId(row.id)
+    setErrorMsg(null)
+
+    try {
+      const { error } = await supabase.from('concert_sales').delete().eq('id', row.id)
+      if (error) throw new Error(`Vymazanie zlyhalo: ${error.message}`)
+
+      showToast(`Vymazané: ${formatEur(toNum(row.total_amount))}`)
+      await loadAll()
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Nepodarilo sa vymazať uzávierku.')
+    } finally {
+      setDeletingId(null)
+    }
+  }
+
+  const handleDeleteAllSales = async () => {
+    if (deletingAll || salesHistory.length === 0) return
+    setDeletingAll(true)
+    setErrorMsg(null)
+
+    try {
+      const { error } = await supabase.from('concert_sales').delete().not('id', 'is', null)
+      if (error) throw new Error(`Hromadné mazanie zlyhalo: ${error.message}`)
+
+      setConfirmDeleteAll(false)
+      showToast('Všetky uzávierky boli vymazané.')
+      await loadAll()
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Nepodarilo sa vymazať všetky uzávierky.')
+    } finally {
+      setDeletingAll(false)
+    }
+  }
+
   return (
     <div
       style={{
@@ -389,7 +429,10 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
         <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
           <button
             type="button"
-            onClick={() => setSummaryOpen(true)}
+            onClick={() => {
+              setConfirmDeleteAll(false)
+              setSummaryOpen(true)
+            }}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -922,7 +965,10 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
               <strong style={{ fontSize: '15px' }}>Uzávierky</strong>
               <button
                 type="button"
-                onClick={() => setSummaryOpen(false)}
+                onClick={() => {
+                  setConfirmDeleteAll(false)
+                  setSummaryOpen(false)
+                }}
                 style={{
                   padding: '5px 9px',
                   borderRadius: '8px',
@@ -939,7 +985,10 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
               <button
                 type="button"
-                onClick={() => setSummaryTab('current')}
+                onClick={() => {
+                  setConfirmDeleteAll(false)
+                  setSummaryTab('current')
+                }}
                 style={{
                   padding: '8px',
                   borderRadius: '9px',
@@ -956,7 +1005,10 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
               </button>
               <button
                 type="button"
-                onClick={() => setSummaryTab('all')}
+                onClick={() => {
+                  setConfirmDeleteAll(false)
+                  setSummaryTab('all')
+                }}
                 style={{
                   padding: '8px',
                   borderRadius: '9px',
@@ -1048,13 +1100,14 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
                       style={{
                         display: 'flex',
                         justifyContent: 'space-between',
+                        alignItems: 'center',
                         gap: '10px',
                         padding: '8px 0',
                         borderBottom: '1px solid rgba(255,255,255,0.08)',
                         fontSize: '12.5px',
                       }}
                     >
-                      <div>
+                      <div style={{ minWidth: 0 }}>
                         <strong>{row.event_title || 'Koncert'}</strong>
                         <div style={{ fontSize: '11px', color: '#A1A1AA' }}>
                           {row.total_pieces ?? 0} ks
@@ -1066,9 +1119,93 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
                           <div style={{ fontSize: '11px', color: '#FDE68A' }}>{row.closing_note}</div>
                         )}
                       </div>
-                      <strong style={{ color: '#86EFAC' }}>{formatEur(toNum(row.total_amount))}</strong>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                        <strong style={{ color: '#86EFAC' }}>{formatEur(toNum(row.total_amount))}</strong>
+                        <button
+                          type="button"
+                          disabled={deletingId === row.id || deletingAll}
+                          onClick={() => void handleDeleteSale(row)}
+                          aria-label="Vymazať uzávierku"
+                          style={{
+                            padding: '6px 8px',
+                            borderRadius: '8px',
+                            border: '1px solid rgba(239, 68, 68, 0.45)',
+                            backgroundColor: 'rgba(153, 27, 27, 0.25)',
+                            color: '#FECACA',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
                     </div>
                   ))
+                )}
+
+                {closedSales.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', paddingTop: '4px' }}>
+                    {!confirmDeleteAll ? (
+                      <button
+                        type="button"
+                        disabled={deletingAll}
+                        onClick={() => setConfirmDeleteAll(true)}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '6px',
+                          padding: '9px',
+                          borderRadius: '10px',
+                          border: '1px solid rgba(239, 68, 68, 0.55)',
+                          backgroundColor: 'rgba(153, 27, 27, 0.28)',
+                          color: '#FECACA',
+                          fontWeight: 800,
+                          fontSize: '12.5px',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <Trash2 size={14} />
+                        Vymazať všetky uzávierky ({closedSales.length})
+                      </button>
+                    ) : (
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+                        <button
+                          type="button"
+                          disabled={deletingAll}
+                          onClick={() => void handleDeleteAllSales()}
+                          style={{
+                            padding: '9px',
+                            borderRadius: '10px',
+                            border: 'none',
+                            backgroundColor: '#E11D48',
+                            color: '#FFFFFF',
+                            fontWeight: 900,
+                            fontSize: '12px',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {deletingAll ? 'Mažem…' : 'Áno, zmazať všetko'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingAll}
+                          onClick={() => setConfirmDeleteAll(false)}
+                          style={{
+                            padding: '9px',
+                            borderRadius: '10px',
+                            border: '1px solid rgba(255,255,255,0.16)',
+                            backgroundColor: 'rgba(255,255,255,0.06)',
+                            color: '#FFFFFF',
+                            fontWeight: 700,
+                            fontSize: '12px',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Zrušiť
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 )}
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -1082,6 +1219,7 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
               <button
                 type="button"
                 onClick={() => {
+                  setConfirmDeleteAll(false)
                   setSummaryOpen(false)
                   onGoToFinances()
                 }}
