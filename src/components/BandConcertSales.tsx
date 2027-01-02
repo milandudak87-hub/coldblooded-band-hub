@@ -78,21 +78,21 @@ function formatEur(value: number): string {
 const CARD_STYLE: CSSProperties = {
   backgroundColor: 'rgba(18, 18, 24, 0.94)',
   border: '1px solid rgba(255, 255, 255, 0.14)',
-  borderRadius: '16px',
-  padding: '14px',
+  borderRadius: '14px',
+  padding: '10px 12px',
   display: 'flex',
   flexDirection: 'column',
-  gap: '10px',
+  gap: '8px',
 }
 
 const INPUT_STYLE: CSSProperties = {
   width: '100%',
-  backgroundColor: 'rgba(0, 0, 0, 0.48)',
+  backgroundColor: 'rgba(0, 0, 0, 0.5)',
   border: '1px solid rgba(255, 255, 255, 0.16)',
-  borderRadius: '12px',
+  borderRadius: '10px',
   color: '#FFFFFF',
-  padding: '10px 12px',
-  fontSize: '14px',
+  padding: '8px 10px',
+  fontSize: '13.5px',
   boxSizing: 'border-box',
 }
 
@@ -331,52 +331,52 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
       style={{
         display: 'flex',
         flexDirection: 'column',
-        gap: '12px',
-        padding: '14px 14px 110px',
+        gap: '9px',
+        padding: '10px 10px 92px',
         maxWidth: '780px',
         width: '100%',
         margin: '0 auto',
         boxSizing: 'border-box',
       }}
     >
+      {/* Kompaktná lišta kasy + akcie */}
       <div
         style={{
           ...CARD_STYLE,
           flexDirection: 'row',
-          flexWrap: 'wrap',
           justifyContent: 'space-between',
           alignItems: 'center',
+          gap: '8px',
         }}
       >
-        <div>
-          <div style={{ fontSize: '11px', fontWeight: 800, letterSpacing: '0.12em', color: '#F87171' }}>
-            COLDBLOODED · POKLADŇA
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: '10.5px', fontWeight: 800, color: '#A1A1AA', letterSpacing: '0.06em' }}>
+            KAPELNÁ KASA
           </div>
-          <div style={{ fontSize: '20px', fontWeight: 900 }}>Predaj na koncerte</div>
-          <div style={{ fontSize: '12px', color: '#A1A1AA' }}>
-            Kapelná kasa: <strong style={{ color: '#86EFAC' }}>{formatEur(kasaBalance)}</strong>
+          <div style={{ fontSize: '17px', fontWeight: 900, color: '#86EFAC' }}>
+            {formatEur(kasaBalance)}
           </div>
         </div>
 
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
           <button
             type="button"
             onClick={() => setSummaryOpen(true)}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
-              gap: '6px',
-              padding: '9px 12px',
-              borderRadius: '10px',
+              gap: '5px',
+              padding: '8px 10px',
+              borderRadius: '9px',
               border: '1px solid rgba(239, 68, 68, 0.65)',
               backgroundColor: 'rgba(153, 27, 27, 0.45)',
               color: '#FFFFFF',
               fontWeight: 800,
-              fontSize: '13px',
+              fontSize: '12px',
               cursor: 'pointer',
             }}
           >
-            <ReceiptText size={15} />
+            <ReceiptText size={14} />
             Uzávierka ({salesHistory.length})
           </button>
           <button
@@ -385,18 +385,18 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
             style={{
               display: 'inline-flex',
               alignItems: 'center',
-              gap: '6px',
-              padding: '9px 12px',
-              borderRadius: '10px',
+              gap: '4px',
+              padding: '8px 9px',
+              borderRadius: '9px',
               border: '1px solid rgba(255, 255, 255, 0.16)',
               backgroundColor: 'rgba(255, 255, 255, 0.06)',
               color: '#FFFFFF',
               fontWeight: 700,
-              fontSize: '13px',
+              fontSize: '12px',
               cursor: 'pointer',
             }}
           >
-            <RotateCcw size={14} />
+            <RotateCcw size={13} />
             Reset
           </button>
         </div>
@@ -405,13 +405,13 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
       {toastMsg && (
         <div
           style={{
-            padding: '11px 14px',
-            borderRadius: '12px',
+            padding: '9px 12px',
+            borderRadius: '11px',
             backgroundColor: 'rgba(34, 197, 94, 0.18)',
             border: '1px solid rgba(34, 197, 94, 0.5)',
             color: '#DCFCE7',
             fontWeight: 800,
-            fontSize: '13px',
+            fontSize: '12.5px',
           }}
         >
           {toastMsg}
@@ -421,13 +421,13 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
       {errorMsg && (
         <div
           style={{
-            padding: '11px 14px',
-            borderRadius: '12px',
+            padding: '9px 12px',
+            borderRadius: '11px',
             backgroundColor: 'rgba(153, 27, 27, 0.35)',
             border: '1px solid rgba(239, 68, 68, 0.6)',
             color: '#FECACA',
             fontWeight: 700,
-            fontSize: '13px',
+            fontSize: '12.5px',
           }}
         >
           {errorMsg}
@@ -445,53 +445,50 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
             borderColor: 'rgba(34, 197, 94, 0.4)',
           }}
         >
-          <div>
-            <div style={{ fontSize: '12px', color: '#A1A1AA' }}>
-              Posledný predaj ({lastReceipt.time})
-            </div>
-            <strong style={{ fontSize: '13.5px' }}>{lastReceipt.summary}</strong>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: '11px', color: '#A1A1AA' }}>Posledný predaj ({lastReceipt.time})</div>
+            <strong style={{ fontSize: '12.5px' }}>{lastReceipt.summary}</strong>
           </div>
-          <div style={{ textAlign: 'right' }}>
-            <div style={{ fontSize: '12px', color: '#A1A1AA' }}>Vydané zákazníkovi</div>
-            <strong style={{ fontSize: '18px', color: '#86EFAC' }}>
+          <div style={{ textAlign: 'right', flexShrink: 0 }}>
+            <div style={{ fontSize: '11px', color: '#A1A1AA' }}>Vydať</div>
+            <strong style={{ fontSize: '16px', color: '#86EFAC' }}>
               {formatEur(lastReceipt.change)}
             </strong>
           </div>
         </div>
       )}
 
+      {/* Koncert */}
       <div style={CARD_STYLE}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '8px' }}>
-          <select
-            value={selectedEventId}
-            onChange={(e) => setSelectedEventId(e.target.value)}
-            style={INPUT_STYLE}
-          >
-            <option value="">Vyber koncert z kalendára…</option>
-            {events.map((ev) => (
-              <option key={ev.id} value={ev.id}>
-                {new Date(ev.event_date).toLocaleDateString('sk-SK')} · {ev.title}
-                {ev.location ? ` (${ev.location})` : ''}
-              </option>
-            ))}
-          </select>
-          <input
-            type="text"
-            value={customEventTitle}
-            onChange={(e) => setCustomEventTitle(e.target.value)}
-            placeholder="Vlastný názov večera (voliteľné)"
-            style={INPUT_STYLE}
-          />
-        </div>
+        <select
+          value={selectedEventId}
+          onChange={(e) => setSelectedEventId(e.target.value)}
+          style={INPUT_STYLE}
+        >
+          <option value="">Vyber koncert z kalendára…</option>
+          {events.map((ev) => (
+            <option key={ev.id} value={ev.id}>
+              {new Date(ev.event_date).toLocaleDateString('sk-SK')} · {ev.title}
+              {ev.location ? ` (${ev.location})` : ''}
+            </option>
+          ))}
+        </select>
+        <input
+          type="text"
+          value={customEventTitle}
+          onChange={(e) => setCustomEventTitle(e.target.value)}
+          placeholder="Vlastný názov večera (voliteľné)"
+          style={INPUT_STYLE}
+        />
       </div>
 
-      {/* 1. Vyber merch */}
+      {/* 1. Kategórie (3 stĺpce na mobile) + položky */}
       <div style={CARD_STYLE}>
         <div style={{ fontSize: '11px', fontWeight: 900, letterSpacing: '0.08em', color: '#FCA5A5' }}>
           1. VYBER MERCH
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(100px, 1fr))', gap: '8px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '6px' }}>
           {CATEGORY_META.map((cat) => {
             const catItems = categorizedItems[cat.id] ?? []
             const stockSum = catItems.reduce((s, i) => s + Math.max(0, Math.floor(toNum(i.stock_qty))), 0)
@@ -505,8 +502,8 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
                 onClick={() => setActiveCategory(cat.id)}
                 style={{
                   position: 'relative',
-                  padding: '12px 8px',
-                  borderRadius: '14px',
+                  padding: '8px 4px',
+                  borderRadius: '11px',
                   border: isActive ? '1px solid #EF4444' : '1px solid rgba(255,255,255,0.14)',
                   background: isActive
                     ? 'linear-gradient(180deg, rgba(153, 27, 27, 0.38), rgba(18, 18, 24, 0.96))'
@@ -515,41 +512,53 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
                   display: 'flex',
                   flexDirection: 'column',
                   alignItems: 'center',
-                  gap: '4px',
+                  gap: '2px',
                   cursor: 'pointer',
+                  minWidth: 0,
                 }}
               >
                 {cartSum > 0 && (
                   <span
                     style={{
                       position: 'absolute',
-                      top: '6px',
-                      right: '6px',
+                      top: '4px',
+                      right: '4px',
                       backgroundColor: '#EF4444',
                       color: '#FFFFFF',
-                      fontSize: '10px',
+                      fontSize: '9.5px',
                       fontWeight: 900,
-                      padding: '2px 6px',
+                      padding: '1px 5px',
                       borderRadius: '999px',
                     }}
                   >
-                    {cartSum} ks
+                    {cartSum}
                   </span>
                 )}
-                <span style={{ fontSize: '20px' }}>{cat.emoji}</span>
-                <span style={{ fontSize: '12.5px', fontWeight: 800 }}>{cat.label}</span>
-                <span style={{ fontSize: '11px', color: '#A1A1AA' }}>{stockSum} ks</span>
+                <span style={{ fontSize: '16px', lineHeight: 1.1 }}>{cat.emoji}</span>
+                <span
+                  style={{
+                    fontSize: '11.5px',
+                    fontWeight: 800,
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    maxWidth: '100%',
+                  }}
+                >
+                  {cat.label}
+                </span>
+                <span style={{ fontSize: '10px', color: '#A1A1AA' }}>{stockSum} ks</span>
               </button>
             )
           })}
         </div>
 
         {loading ? (
-          <div style={{ fontSize: '13px', color: '#A1A1AA' }}>Načítavam sklad…</div>
+          <div style={{ fontSize: '12.5px', color: '#A1A1AA' }}>Načítavam sklad…</div>
         ) : visibleItems.length === 0 ? (
-          <div style={{ fontSize: '13px', color: '#A1A1AA' }}>V tejto kategórii nie sú položky.</div>
+          <div style={{ fontSize: '12.5px', color: '#A1A1AA' }}>V tejto kategórii nie sú položky.</div>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
             {visibleItems.map((item) => {
               const stock = Math.max(0, Math.floor(toNum(item.stock_qty)))
               const qty = cart[item.id] ?? 0
@@ -563,46 +572,46 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',
-                    gap: '12px',
-                    padding: '12px 14px',
-                    borderRadius: '14px',
+                    gap: '10px',
+                    padding: '10px 12px',
+                    borderRadius: '11px',
                     border: '1px solid rgba(255,255,255,0.12)',
                     backgroundColor: 'rgba(255,255,255,0.03)',
                   }}
                 >
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontWeight: 800, fontSize: '14.5px' }}>
+                    <div style={{ fontWeight: 800, fontSize: '13.5px' }}>
                       {item.title}
                       {item.variant ? ` · ${item.variant}` : ''}
                     </div>
-                    <div style={{ fontSize: '12px', color: '#A1A1AA', marginTop: '2px' }}>
+                    <div style={{ fontSize: '11.5px', color: '#A1A1AA' }}>
                       {formatEur(price)}/ks · sklad: {stock} ks
                       {qty > 0 && (
-                        <span style={{ color: '#FCA5A5', fontWeight: 700 }}> · po odpise: {after} ks</span>
+                        <span style={{ color: '#FCA5A5', fontWeight: 700 }}> · po odpise: {after}</span>
                       )}
                     </div>
                   </div>
 
-                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
                     <button
                       type="button"
                       onClick={() => updateQty(item, -1)}
                       disabled={qty === 0}
                       style={{
-                        width: '38px',
-                        height: '38px',
-                        borderRadius: '11px',
+                        width: '34px',
+                        height: '34px',
+                        borderRadius: '9px',
                         border: '1px solid rgba(255,255,255,0.16)',
                         backgroundColor: 'rgba(255,255,255,0.08)',
                         color: '#FFFFFF',
-                        fontSize: '19px',
+                        fontSize: '17px',
                         fontWeight: 800,
                         cursor: qty === 0 ? 'not-allowed' : 'pointer',
                       }}
                     >
                       −
                     </button>
-                    <span style={{ minWidth: '24px', textAlign: 'center', fontWeight: 900, fontSize: '16px' }}>
+                    <span style={{ minWidth: '20px', textAlign: 'center', fontWeight: 900, fontSize: '15px' }}>
                       {qty}
                     </span>
                     <button
@@ -610,13 +619,13 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
                       onClick={() => updateQty(item, 1)}
                       disabled={qty >= stock}
                       style={{
-                        width: '38px',
-                        height: '38px',
-                        borderRadius: '11px',
+                        width: '34px',
+                        height: '34px',
+                        borderRadius: '9px',
                         border: '1px solid rgba(239, 68, 68, 0.65)',
                         backgroundColor: 'rgba(153, 27, 27, 0.4)',
                         color: '#FFFFFF',
-                        fontSize: '19px',
+                        fontSize: '17px',
                         fontWeight: 800,
                         cursor: qty >= stock ? 'not-allowed' : 'pointer',
                       }}
@@ -637,10 +646,10 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
           <div style={{ fontSize: '11px', fontWeight: 900, letterSpacing: '0.08em', color: '#FCA5A5' }}>
             2. KOŠÍK A VÝDAVOK
           </div>
-          <span style={{ fontSize: '12px', color: '#A1A1AA' }}>{cartSummary.pieces} ks</span>
+          <span style={{ fontSize: '11.5px', color: '#A1A1AA' }}>{cartSummary.pieces} ks</span>
         </div>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
           {cartSummary.lines.length === 0 ? (
             <span style={{ fontSize: '12px', color: '#A1A1AA' }}>Zatiaľ prázdny košík</span>
           ) : (
@@ -650,16 +659,16 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '6px',
-                  padding: '6px 10px',
+                  gap: '5px',
+                  padding: '4px 9px',
                   borderRadius: '999px',
                   backgroundColor: 'rgba(225, 29, 72, 0.18)',
                   border: '1px solid rgba(225, 29, 72, 0.45)',
-                  fontSize: '12px',
+                  fontSize: '11.5px',
                   fontWeight: 700,
                 }}
               >
-                {formatItemLabel(item)} × {qty} ({formatEur(lineTotal)})
+                {formatItemLabel(item)} ×{qty} ({formatEur(lineTotal)})
                 <button
                   type="button"
                   onClick={() => removeItemFromCart(item.id)}
@@ -673,167 +682,146 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
                     cursor: 'pointer',
                   }}
                 >
-                  <X size={13} />
+                  <X size={12} />
                 </button>
               </span>
             ))
           )}
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(195px, 1fr))', gap: '8px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '6px' }}>
           <div
             style={{
-              padding: '12px 14px',
-              borderRadius: '14px',
+              padding: '9px 11px',
+              borderRadius: '11px',
               border: '1px solid rgba(255,255,255,0.14)',
               backgroundColor: 'rgba(255,255,255,0.04)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '4px',
             }}
           >
-            <span style={{ fontSize: '11px', fontWeight: 800, color: '#A1A1AA' }}>SPOLU K ÚHRADE</span>
-            <span style={{ fontSize: '24px', fontWeight: 900 }}>{formatEur(cartSummary.total)}</span>
+            <div style={{ fontSize: '10px', fontWeight: 800, color: '#A1A1AA' }}>SPOLU</div>
+            <div style={{ fontSize: '19px', fontWeight: 900 }}>{formatEur(cartSummary.total)}</div>
           </div>
 
           <div
             style={{
-              padding: '12px 14px',
-              borderRadius: '14px',
-              border: '1px solid rgba(255,255,255,0.14)',
-              backgroundColor: 'rgba(255,255,255,0.04)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '6px',
-            }}
-          >
-            <span style={{ fontSize: '11px', fontWeight: 800, color: '#A1A1AA' }}>ZAPLATIL ZÁKAZNÍK</span>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '6px' }}>
-              <input
-                type="number"
-                min="0"
-                step="0.5"
-                value={paidInput}
-                onChange={(e) => setPaidInput(e.target.value)}
-                placeholder="0"
-                style={{ ...INPUT_STYLE, padding: '8px 10px', fontSize: '18px', fontWeight: 900 }}
-              />
-              <button
-                type="button"
-                onClick={() => setPaidInput(cartSummary.total > 0 ? String(cartSummary.total) : '')}
-                style={{
-                  padding: '0 10px',
-                  borderRadius: '10px',
-                  border: '1px solid rgba(255,255,255,0.16)',
-                  backgroundColor: 'rgba(255,255,255,0.08)',
-                  color: '#FFFFFF',
-                  fontWeight: 700,
-                  fontSize: '12px',
-                  cursor: 'pointer',
-                }}
-              >
-                Presne
-              </button>
-            </div>
-          </div>
-
-          <div
-            style={{
-              padding: '12px 14px',
-              borderRadius: '14px',
+              padding: '9px 11px',
+              borderRadius: '11px',
               border: isUnderpaid
                 ? '1px solid rgba(245, 158, 11, 0.6)'
                 : '1px solid rgba(34, 197, 94, 0.55)',
               backgroundColor: isUnderpaid
                 ? 'rgba(245, 158, 11, 0.16)'
                 : 'rgba(34, 197, 94, 0.16)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '4px',
             }}
           >
-            <span
+            <div
               style={{
-                fontSize: '11px',
+                fontSize: '10px',
                 fontWeight: 800,
                 color: isUnderpaid ? '#FDE68A' : '#BBF7D0',
               }}
             >
-              {isUnderpaid ? 'CHÝBA DOPLATIŤ' : 'VYDAŤ ZÁKAZNÍKOVI'}
-            </span>
-            <span
+              {isUnderpaid ? 'CHÝBA' : 'VYDAŤ'}
+            </div>
+            <div
               style={{
-                fontSize: '26px',
+                fontSize: '20px',
                 fontWeight: 900,
                 color: isUnderpaid ? '#FCD34D' : '#86EFAC',
               }}
             >
               {formatEur(isUnderpaid ? Math.abs(diffAmount) : changeDue)}
-            </span>
+            </div>
           </div>
         </div>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '6px' }}>
+          <input
+            type="number"
+            min="0"
+            step="0.5"
+            value={paidInput}
+            onChange={(e) => setPaidInput(e.target.value)}
+            placeholder="Zaplatil zákazník (€)"
+            style={{ ...INPUT_STYLE, fontSize: '16px', fontWeight: 900 }}
+          />
+          <button
+            type="button"
+            onClick={() => setPaidInput(cartSummary.total > 0 ? String(cartSummary.total) : '')}
+            style={{
+              padding: '0 11px',
+              borderRadius: '10px',
+              border: '1px solid rgba(255,255,255,0.16)',
+              backgroundColor: 'rgba(255,255,255,0.08)',
+              color: '#FFFFFF',
+              fontWeight: 700,
+              fontSize: '12px',
+              cursor: 'pointer',
+            }}
+          >
+            Presne
+          </button>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: '5px' }}>
           {QUICK_BILLS.map((bill) => (
             <button
               key={bill}
               type="button"
               onClick={() => setPaidInput(String(paidAmount + bill))}
               style={{
-                padding: '8px 12px',
-                borderRadius: '10px',
+                padding: '7px 4px',
+                borderRadius: '9px',
                 border: '1px solid rgba(255,255,255,0.16)',
                 backgroundColor: 'rgba(255,255,255,0.07)',
                 color: '#FFFFFF',
                 fontWeight: 800,
-                fontSize: '13px',
+                fontSize: '11.5px',
                 cursor: 'pointer',
               }}
             >
-              + {bill} €
+              +{bill}€
             </button>
           ))}
           <button
             type="button"
             onClick={() => setPaidInput('')}
             style={{
-              padding: '8px 12px',
-              borderRadius: '10px',
+              padding: '7px 4px',
+              borderRadius: '9px',
               border: '1px solid rgba(255,255,255,0.16)',
               backgroundColor: 'rgba(255,255,255,0.05)',
               color: '#D4D4D8',
               fontWeight: 700,
-              fontSize: '13px',
+              fontSize: '11px',
               cursor: 'pointer',
             }}
           >
-            Vynulovať
+            Clear
           </button>
         </div>
       </div>
 
-      {/* 3. Dokončiť */}
+      {/* 3. Spodný akčný pruh */}
       <div
         style={{
           position: 'sticky',
-          bottom: '8px',
+          bottom: '6px',
           zIndex: 15,
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          gap: '12px',
-          padding: '12px 14px',
-          borderRadius: '16px',
+          gap: '10px',
+          padding: '9px 12px',
+          borderRadius: '13px',
           border: '1px solid rgba(255,255,255,0.18)',
           backgroundColor: 'rgba(14, 14, 18, 0.96)',
           backdropFilter: 'blur(10px)',
         }}
       >
         <div>
-          <div style={{ fontSize: '11.5px', color: '#A1A1AA' }}>
-            3. Dokončiť · {cartSummary.pieces} ks
-          </div>
-          <div style={{ fontSize: '16px', fontWeight: 900 }}>
+          <div style={{ fontSize: '10.5px', color: '#A1A1AA' }}>{cartSummary.pieces} ks</div>
+          <div style={{ fontSize: '14.5px', fontWeight: 900 }}>
             {isUnderpaid ? `Chýba: ${formatEur(Math.abs(diffAmount))}` : `Vydať: ${formatEur(changeDue)}`}
           </div>
         </div>
@@ -845,20 +833,20 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
           style={{
             display: 'inline-flex',
             alignItems: 'center',
-            gap: '8px',
-            padding: '12px 20px',
-            borderRadius: '12px',
+            gap: '6px',
+            padding: '10px 15px',
+            borderRadius: '11px',
             border: 'none',
             backgroundColor: '#E11D48',
             color: '#FFFFFF',
             fontWeight: 900,
-            fontSize: '14.5px',
+            fontSize: '13.5px',
             cursor: submitting || cartSummary.pieces === 0 || isUnderpaid ? 'not-allowed' : 'pointer',
             opacity: submitting || cartSummary.pieces === 0 || isUnderpaid ? 0.45 : 1,
           }}
         >
-          <Check size={17} />
-          {submitting ? 'Ukladám…' : 'Dokončiť predaj'}
+          <Check size={16} />
+          {submitting ? 'Ukladám…' : 'Dokončiť'}
         </button>
       </div>
 
@@ -871,7 +859,7 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
             backgroundColor: 'rgba(0, 0, 0, 0.78)',
             display: 'grid',
             placeItems: 'center',
-            padding: '16px',
+            padding: '14px',
           }}
         >
           <div
@@ -885,12 +873,12 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <strong style={{ fontSize: '16px' }}>Uzávierka večera</strong>
+              <strong style={{ fontSize: '15px' }}>Uzávierka večera</strong>
               <button
                 type="button"
                 onClick={() => setSummaryOpen(false)}
                 style={{
-                  padding: '6px 10px',
+                  padding: '5px 9px',
                   borderRadius: '8px',
                   border: '1px solid rgba(255,255,255,0.16)',
                   backgroundColor: 'rgba(255,255,255,0.06)',
@@ -902,10 +890,10 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
               </button>
             </div>
 
-            <div style={{ fontSize: '12px', color: '#A1A1AA' }}>{activeEventLabel}</div>
+            <div style={{ fontSize: '11.5px', color: '#A1A1AA' }}>{activeEventLabel}</div>
 
             {salesHistory.length === 0 ? (
-              <div style={{ fontSize: '13px', color: '#A1A1AA' }}>
+              <div style={{ fontSize: '12.5px', color: '#A1A1AA' }}>
                 Zatiaľ žiadne uložené uzávierky v `concert_sales`.
               </div>
             ) : (
@@ -916,14 +904,14 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
                     display: 'flex',
                     justifyContent: 'space-between',
                     gap: '10px',
-                    padding: '8px 0',
+                    padding: '7px 0',
                     borderBottom: '1px solid rgba(255,255,255,0.08)',
-                    fontSize: '13px',
+                    fontSize: '12.5px',
                   }}
                 >
                   <div>
                     <strong>{row.event_title || 'Koncert'}</strong>
-                    <div style={{ fontSize: '11.5px', color: '#A1A1AA' }}>
+                    <div style={{ fontSize: '11px', color: '#A1A1AA' }}>
                       {row.total_pieces ?? 0} ks
                       {row.created_at ? ` · ${new Date(row.created_at).toLocaleString('sk-SK')}` : ''}
                     </div>
@@ -942,8 +930,8 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
             />
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: '13px', color: '#A1A1AA' }}>Súčet uložených uzávierok</span>
-              <strong style={{ fontSize: '18px', color: '#86EFAC' }}>{formatEur(sessionTotal)}</strong>
+              <span style={{ fontSize: '12.5px', color: '#A1A1AA' }}>Súčet uložených uzávierok</span>
+              <strong style={{ fontSize: '17px', color: '#86EFAC' }}>{formatEur(sessionTotal)}</strong>
             </div>
 
             {onGoToFinances && (
@@ -954,7 +942,7 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
                   onGoToFinances()
                 }}
                 style={{
-                  padding: '11px',
+                  padding: '10px',
                   borderRadius: '10px',
                   border: 'none',
                   backgroundColor: '#E11D48',
