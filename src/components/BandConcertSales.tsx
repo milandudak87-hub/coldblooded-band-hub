@@ -55,7 +55,8 @@ const CATEGORY_META: Array<{ id: MerchCategory; label: string; emoji: string }> 
   { id: 'other', label: 'Iné', emoji: '📦' },
 ]
 
-const QUICK_BILLS = [10, 20, 50, 100]
+const QUICK_COINS = [1, 2, 5] as const
+const QUICK_BILLS = [10, 20, 50, 100] as const
 
 function toNum(v: unknown): number {
   const n = Number(String(v ?? 0).replace(',', '.'))
@@ -247,6 +248,12 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
 
   const formatItemLabel = (item: MerchItemRow) =>
     item.variant ? `${item.title} (${item.variant})` : item.title
+
+  const addPaidAmount = (amount: number) => {
+    const current = hasPaidInput ? paidAmount : 0
+    const next = Number((current + amount).toFixed(2))
+    setPaidInput(String(next).replace('.', ','))
+  }
 
   const updateQty = (item: MerchItemRow, delta: number) => {
     const maxStock = Math.max(0, Math.floor(toNum(item.stock_qty)))
@@ -625,15 +632,16 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
         </div>
 
         {loading ? (
-          <div style={{ fontSize: '12.5px', color: '#A1A1AA' }}>Načítavam sklad…</div>
+          <div style={{ fontSize: '12.5px', color: '#A1A1AA', padding: '6px 0' }}>Načítavam sklad…</div>
         ) : visibleItems.length === 0 ? (
-          <div style={{ fontSize: '12.5px', color: '#A1A1AA' }}>V tejto kategórii nie sú položky.</div>
+          <div style={{ fontSize: '12.5px', color: '#A1A1AA', padding: '6px 0' }}>
+            V tejto kategórii nie sú žiadne položky.
+          </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
             {visibleItems.map((item) => {
               const stock = Math.max(0, Math.floor(toNum(item.stock_qty)))
               const qty = cart[item.id] ?? 0
-              const after = Math.max(0, stock - qty)
               const price = toNum(item.price_eur)
 
               return (
@@ -644,61 +652,65 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
                     justifyContent: 'space-between',
                     alignItems: 'center',
                     gap: '10px',
-                    padding: '10px 12px',
+                    padding: '9px 11px',
                     borderRadius: '11px',
-                    border: '1px solid rgba(255,255,255,0.12)',
-                    backgroundColor: 'rgba(255,255,255,0.03)',
+                    border: qty > 0 ? '1px solid rgba(225, 29, 72, 0.55)' : '1px solid rgba(255,255,255,0.1)',
+                    backgroundColor: qty > 0 ? 'rgba(159, 18, 57, 0.14)' : 'rgba(255, 255, 255, 0.03)',
                   }}
                 >
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontWeight: 800, fontSize: '13.5px' }}>
-                      {item.title}
-                      {item.variant ? ` · ${item.variant}` : ''}
-                    </div>
+                    <div style={{ fontWeight: 700, fontSize: '13.5px' }}>{formatItemLabel(item)}</div>
                     <div style={{ fontSize: '11.5px', color: '#A1A1AA' }}>
                       {formatEur(price)}/ks · sklad: {stock} ks
-                      {qty > 0 && (
-                        <span style={{ color: '#FCA5A5', fontWeight: 700 }}> · po odpise: {after}</span>
-                      )}
                     </div>
                   </div>
 
-                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
                     <button
                       type="button"
+                      disabled={qty <= 0}
                       onClick={() => updateQty(item, -1)}
-                      disabled={qty === 0}
                       style={{
-                        width: '34px',
-                        height: '34px',
-                        borderRadius: '9px',
-                        border: '1px solid rgba(255,255,255,0.16)',
-                        backgroundColor: 'rgba(255,255,255,0.08)',
+                        width: '32px',
+                        height: '32px',
+                        borderRadius: '8px',
+                        border: '1px solid rgba(255,255,255,0.18)',
+                        backgroundColor: 'rgba(255,255,255,0.06)',
                         color: '#FFFFFF',
-                        fontSize: '17px',
                         fontWeight: 800,
-                        cursor: qty === 0 ? 'not-allowed' : 'pointer',
+                        fontSize: '15px',
+                        cursor: qty <= 0 ? 'not-allowed' : 'pointer',
+                        opacity: qty <= 0 ? 0.4 : 1,
                       }}
                     >
                       −
                     </button>
-                    <span style={{ minWidth: '20px', textAlign: 'center', fontWeight: 900, fontSize: '15px' }}>
+                    <span
+                      style={{
+                        minWidth: '20px',
+                        textAlign: 'center',
+                        fontWeight: 800,
+                        fontSize: '14px',
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
+                    >
                       {qty}
                     </span>
                     <button
                       type="button"
-                      onClick={() => updateQty(item, 1)}
                       disabled={qty >= stock}
+                      onClick={() => updateQty(item, 1)}
                       style={{
-                        width: '34px',
-                        height: '34px',
-                        borderRadius: '9px',
-                        border: '1px solid rgba(239, 68, 68, 0.65)',
-                        backgroundColor: 'rgba(153, 27, 27, 0.4)',
+                        width: '32px',
+                        height: '32px',
+                        borderRadius: '8px',
+                        border: '1px solid rgba(255,255,255,0.18)',
+                        backgroundColor: 'rgba(255,255,255,0.06)',
                         color: '#FFFFFF',
-                        fontSize: '17px',
                         fontWeight: 800,
+                        fontSize: '15px',
                         cursor: qty >= stock ? 'not-allowed' : 'pointer',
+                        opacity: qty >= stock ? 0.4 : 1,
                       }}
                     >
                       +
@@ -711,530 +723,477 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
         )}
       </div>
 
-      {/* 2. Košík a povinná platba */}
+      {/* 2. Košík a platba zákazníka */}
       <div style={CARD_STYLE}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div style={{ fontSize: '11px', fontWeight: 900, letterSpacing: '0.08em', color: '#FCA5A5' }}>
+          <span style={{ fontSize: '11px', fontWeight: 900, letterSpacing: '0.08em', color: '#FDA4AF' }}>
             2. KOŠÍK A PLATBA ZÁKAZNÍKA
-          </div>
-          <span style={{ fontSize: '11.5px', color: '#A1A1AA' }}>{cartSummary.pieces} ks</span>
+          </span>
+          <span style={{ fontSize: '12px', color: '#A1A1AA' }}>{cartSummary.pieces} ks</span>
         </div>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
-          {cartSummary.lines.length === 0 ? (
-            <span style={{ fontSize: '12px', color: '#A1A1AA' }}>Zatiaľ prázdny košík</span>
-          ) : (
-            cartSummary.lines.map(({ item, qty, lineTotal }) => (
-              <span
+        {cartSummary.lines.length === 0 ? (
+          <div style={{ fontSize: '12.5px', color: '#A1A1AA' }}>Zatiaľ prázdny košík</div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+            {cartSummary.lines.map(({ item, qty, lineTotal }) => (
+              <div
                 key={item.id}
                 style={{
-                  display: 'inline-flex',
+                  display: 'flex',
+                  justifyContent: 'space-between',
                   alignItems: 'center',
-                  gap: '5px',
-                  padding: '4px 9px',
-                  borderRadius: '999px',
-                  backgroundColor: 'rgba(225, 29, 72, 0.18)',
-                  border: '1px solid rgba(225, 29, 72, 0.45)',
-                  fontSize: '11.5px',
-                  fontWeight: 700,
+                  gap: '8px',
+                  fontSize: '12.5px',
+                  padding: '5px 8px',
+                  borderRadius: '8px',
+                  backgroundColor: 'rgba(255,255,255,0.04)',
                 }}
               >
-                {formatItemLabel(item)} ×{qty} ({formatEur(lineTotal)})
-                <button
-                  type="button"
-                  onClick={() => removeItemFromCart(item.id)}
-                  aria-label={`Odobrať ${item.title}`}
-                  style={{
-                    border: 'none',
-                    background: 'none',
-                    color: '#FECDD3',
-                    padding: 0,
-                    display: 'inline-flex',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <X size={12} />
-                </button>
-              </span>
-            ))
-          )}
-        </div>
+                <span style={{ minWidth: 0 }}>
+                  <strong>{formatItemLabel(item)}</strong> ×{qty}
+                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                  <span style={{ fontVariantNumeric: 'tabular-nums' }}>{formatEur(lineTotal)}</span>
+                  <button
+                    type="button"
+                    onClick={() => removeItemFromCart(item.id)}
+                    title="Odstrániť"
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: '#FDA4AF',
+                      cursor: 'pointer',
+                      padding: 0,
+                      display: 'grid',
+                      placeItems: 'center',
+                    }}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '6px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
           <div
             style={{
               padding: '9px 11px',
-              borderRadius: '11px',
-              border: '1px solid rgba(255,255,255,0.14)',
-              backgroundColor: 'rgba(255,255,255,0.04)',
+              borderRadius: '10px',
+              backgroundColor: 'rgba(0,0,0,0.38)',
+              border: '1px solid rgba(255,255,255,0.12)',
             }}
           >
-            <div style={{ fontSize: '10px', fontWeight: 800, color: '#A1A1AA' }}>SPOLU</div>
-            <div style={{ fontSize: '19px', fontWeight: 900 }}>{formatEur(cartSummary.total)}</div>
+            <div style={{ fontSize: '10px', color: '#A1A1AA', fontWeight: 800 }}>SPOLU</div>
+            <div style={{ fontSize: '17px', fontWeight: 900, fontVariantNumeric: 'tabular-nums' }}>
+              {formatEur(cartSummary.total)}
+            </div>
           </div>
 
           <div
             style={{
               padding: '9px 11px',
-              borderRadius: '11px',
-              border: isUnderpaid
-                ? '1px solid rgba(245, 158, 11, 0.6)'
-                : hasPaidInput
-                  ? '1px solid rgba(34, 197, 94, 0.55)'
-                  : '1px solid rgba(255,255,255,0.14)',
-              backgroundColor: isUnderpaid
-                ? 'rgba(245, 158, 11, 0.16)'
-                : hasPaidInput
-                  ? 'rgba(34, 197, 94, 0.16)'
-                  : 'rgba(255,255,255,0.03)',
+              borderRadius: '10px',
+              backgroundColor: 'rgba(0,0,0,0.38)',
+              border: '1px solid rgba(255,255,255,0.12)',
             }}
           >
+            <div style={{ fontSize: '10px', color: '#A1A1AA', fontWeight: 800 }}>VYDAŤ</div>
             <div
               style={{
-                fontSize: '10px',
-                fontWeight: 800,
-                color: isUnderpaid ? '#FDE68A' : hasPaidInput ? '#BBF7D0' : '#A1A1AA',
-              }}
-            >
-              {isUnderpaid ? 'CHÝBA' : 'VYDAŤ'}
-            </div>
-            <div
-              style={{
-                fontSize: '20px',
+                fontSize: '17px',
                 fontWeight: 900,
-                color: isUnderpaid ? '#FCD34D' : hasPaidInput ? '#86EFAC' : '#D4D4D8',
+                color: changeDue > 0 ? '#4ADE80' : '#FFFFFF',
+                fontVariantNumeric: 'tabular-nums',
               }}
             >
-              {formatEur(isUnderpaid ? Math.abs(diffAmount) : changeDue)}
+              {formatEur(changeDue)}
             </div>
           </div>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '6px' }}>
+        <div style={{ display: 'flex', gap: '6px' }}>
           <input
-            type="number"
-            min="0"
-            step="0.5"
+            type="text"
+            inputMode="decimal"
             value={paidInput}
             onChange={(e) => setPaidInput(e.target.value)}
             placeholder="Povinné: koľko zaplatil zákazník (€)"
-            style={{
-              ...INPUT_STYLE,
-              fontSize: '16px',
-              fontWeight: 900,
-              border: isMissingPayment
-                ? '1px solid rgba(239, 68, 68, 0.7)'
-                : '1px solid rgba(255, 255, 255, 0.22)',
-            }}
+            style={INPUT_STYLE}
           />
           <button
             type="button"
-            onClick={() => setPaidInput(cartSummary.total > 0 ? String(cartSummary.total) : '')}
+            disabled={cartSummary.total <= 0}
+            onClick={() => setPaidInput(cartSummary.total.toFixed(2).replace('.', ','))}
             style={{
-              padding: '0 11px',
+              padding: '0 12px',
               borderRadius: '10px',
-              border: '1px solid rgba(255,255,255,0.16)',
+              border: '1px solid rgba(255,255,255,0.2)',
               backgroundColor: 'rgba(255,255,255,0.08)',
               color: '#FFFFFF',
               fontWeight: 700,
               fontSize: '12px',
-              cursor: 'pointer',
+              cursor: cartSummary.total <= 0 ? 'not-allowed' : 'pointer',
+              flexShrink: 0,
             }}
           >
             Presne
           </button>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: '5px' }}>
-          {QUICK_BILLS.map((bill) => (
+        {/* Rýchle nominály: výraznejšie 1 €, 2 €, 5 € + 10–100 € + Clear */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '7px' }}>
+            {QUICK_COINS.map((coin) => (
+              <button
+                key={coin}
+                type="button"
+                onClick={() => addPaidAmount(coin)}
+                style={{
+                  height: '42px',
+                  borderRadius: '10px',
+                  border: '1.5px solid rgba(74, 222, 128, 0.72)',
+                  background: 'linear-gradient(180deg, rgba(74, 222, 128, 0.26), rgba(20, 83, 45, 0.35))',
+                  color: '#ECFDF5',
+                  fontSize: '14px',
+                  fontWeight: 900,
+                  fontVariantNumeric: 'tabular-nums',
+                  boxShadow: '0 0 0 1px rgba(74, 222, 128, 0.14)',
+                  cursor: 'pointer',
+                }}
+              >
+                +{coin} €
+              </button>
+            ))}
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: '6px' }}>
+            {QUICK_BILLS.map((bill) => (
+              <button
+                key={bill}
+                type="button"
+                onClick={() => addPaidAmount(bill)}
+                style={{
+                  height: '38px',
+                  borderRadius: '9px',
+                  border: '1px solid rgba(255, 255, 255, 0.22)',
+                  backgroundColor: 'rgba(255, 255, 255, 0.08)',
+                  color: '#FFFFFF',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                  fontVariantNumeric: 'tabular-nums',
+                  cursor: 'pointer',
+                }}
+              >
+                +{bill} €
+              </button>
+            ))}
+
             <button
-              key={bill}
               type="button"
-              onClick={() => setPaidInput(String(paidAmount + bill))}
+              onClick={() => setPaidInput('')}
               style={{
-                padding: '7px 4px',
+                height: '38px',
                 borderRadius: '9px',
-                border: '1px solid rgba(255,255,255,0.16)',
-                backgroundColor: 'rgba(255,255,255,0.07)',
-                color: '#FFFFFF',
-                fontWeight: 800,
-                fontSize: '11.5px',
+                border: '1px solid rgba(225, 29, 72, 0.5)',
+                backgroundColor: 'rgba(159, 18, 57, 0.28)',
+                color: '#FECDD3',
+                fontSize: '12.5px',
+                fontWeight: 700,
                 cursor: 'pointer',
               }}
             >
-              +{bill}€
+              Clear
             </button>
-          ))}
+          </div>
+        </div>
+
+        {isMissingPayment && (
+          <div style={{ fontSize: '12px', color: '#FDE68A' }}>
+            Zadaj sumu, ktorou zákazník platí.
+          </div>
+        )}
+        {isUnderpaid && (
+          <div style={{ fontSize: '12px', color: '#FECDD3' }}>
+            Nedoplatok: {formatEur(Math.abs(diffAmount))}.
+          </div>
+        )}
+
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
+          <div style={{ fontSize: '12px', color: '#A1A1AA' }}>
+            {cartSummary.pieces} ks · {cartSummary.lines.length === 0 ? 'Vyber položky' : formatEur(cartSummary.total)}
+          </div>
           <button
             type="button"
-            onClick={() => setPaidInput('')}
+            disabled={!canCompleteSale}
+            onClick={() => void handleCompleteSale()}
             style={{
-              padding: '7px 4px',
-              borderRadius: '9px',
-              border: '1px solid rgba(255,255,255,0.16)',
-              backgroundColor: 'rgba(255,255,255,0.05)',
-              color: '#D4D4D8',
-              fontWeight: 700,
-              fontSize: '11px',
-              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '10px 16px',
+              borderRadius: '10px',
+              border: 'none',
+              backgroundColor: canCompleteSale ? '#E11D48' : 'rgba(255,255,255,0.1)',
+              color: '#FFFFFF',
+              fontWeight: 800,
+              fontSize: '13.5px',
+              cursor: canCompleteSale ? 'pointer' : 'not-allowed',
+              opacity: canCompleteSale ? 1 : 0.65,
             }}
           >
-            Clear
+            <Check size={16} />
+            {submitting ? 'Ukladám…' : 'Dokončiť'}
           </button>
         </div>
       </div>
 
-      {/* 3. Dokončiť (zablokované bez zadanej platby) */}
-      <div
-        style={{
-          position: 'sticky',
-          bottom: '6px',
-          zIndex: 15,
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: '10px',
-          padding: '9px 12px',
-          borderRadius: '13px',
-          border: '1px solid rgba(255,255,255,0.18)',
-          backgroundColor: 'rgba(14, 14, 18, 0.96)',
-          backdropFilter: 'blur(10px)',
-        }}
-      >
-        <div>
-          <div style={{ fontSize: '10.5px', color: '#A1A1AA' }}>{cartSummary.pieces} ks</div>
-          <div style={{ fontSize: '13.5px', fontWeight: 900 }}>
-            {cartSummary.pieces === 0
-              ? 'Vyber položky'
-              : isMissingPayment
-                ? 'Zadaj sumu od zákazníka'
-                : isUnderpaid
-                  ? `Chýba: ${formatEur(Math.abs(diffAmount))}`
-                  : `Vydať: ${formatEur(changeDue)}`}
-          </div>
-        </div>
-
-        <button
-          type="button"
-          disabled={!canCompleteSale}
-          onClick={() => void handleCompleteSale()}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '6px',
-            padding: '10px 15px',
-            borderRadius: '11px',
-            border: 'none',
-            backgroundColor: canCompleteSale ? '#E11D48' : '#3F3F46',
-            color: '#FFFFFF',
-            fontWeight: 900,
-            fontSize: '13.5px',
-            cursor: canCompleteSale ? 'pointer' : 'not-allowed',
-            opacity: canCompleteSale ? 1 : 0.65,
-          }}
-        >
-          {canCompleteSale ? <Check size={16} /> : <Lock size={15} />}
-          {submitting ? 'Ukladám…' : 'Dokončiť'}
-        </button>
-      </div>
-
-      {/* Modál: Aktuálny úsek + Všetky uzávierky */}
+      {/* Modál uzávierok */}
       {summaryOpen && (
         <div
           style={{
             position: 'fixed',
             inset: 0,
-            zIndex: 60,
+            zIndex: 80,
             backgroundColor: 'rgba(0, 0, 0, 0.78)',
-            display: 'grid',
-            placeItems: 'center',
-            padding: '14px',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'flex-end',
+            padding: '10px',
           }}
         >
           <div
             style={{
-              ...CARD_STYLE,
               width: '100%',
-              maxWidth: '560px',
-              maxHeight: '86dvh',
+              maxWidth: '720px',
+              maxHeight: '86vh',
               overflowY: 'auto',
               backgroundColor: '#121218',
+              border: '1px solid rgba(255,255,255,0.18)',
+              borderRadius: '16px',
+              padding: '14px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '10px',
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <strong style={{ fontSize: '15px' }}>Uzávierky</strong>
+              <strong style={{ fontSize: '15px' }}>Uzávierky a tržby</strong>
               <button
                 type="button"
-                onClick={() => {
-                  setConfirmDeleteAll(false)
-                  setSummaryOpen(false)
-                }}
+                onClick={() => setSummaryOpen(false)}
                 style={{
-                  padding: '5px 9px',
-                  borderRadius: '8px',
-                  border: '1px solid rgba(255,255,255,0.16)',
-                  backgroundColor: 'rgba(255,255,255,0.06)',
+                  background: 'none',
+                  border: 'none',
                   color: '#FFFFFF',
                   cursor: 'pointer',
+                  padding: '4px',
                 }}
               >
-                Zavrieť
+                <X size={18} />
               </button>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
               <button
                 type="button"
-                onClick={() => {
-                  setConfirmDeleteAll(false)
-                  setSummaryTab('current')
-                }}
+                onClick={() => setSummaryTab('current')}
                 style={{
                   padding: '8px',
                   borderRadius: '9px',
-                  border: summaryTab === 'current' ? '1px solid #EF4444' : '1px solid rgba(255,255,255,0.14)',
-                  backgroundColor:
-                    summaryTab === 'current' ? 'rgba(153,27,27,0.4)' : 'rgba(255,255,255,0.04)',
-                  color: '#fff',
-                  fontWeight: 800,
+                  border: summaryTab === 'current' ? '1px solid #E11D48' : '1px solid rgba(255,255,255,0.14)',
+                  backgroundColor: summaryTab === 'current' ? 'rgba(225,29,72,0.22)' : 'rgba(255,255,255,0.04)',
+                  color: '#FFFFFF',
+                  fontWeight: 700,
                   fontSize: '12px',
                   cursor: 'pointer',
                 }}
               >
-                Aktuálny úsek ({openSales.length})
+                Aktuálny úsek ({formatEur(openBalance)})
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setConfirmDeleteAll(false)
-                  setSummaryTab('all')
-                }}
+                onClick={() => setSummaryTab('all')}
                 style={{
                   padding: '8px',
                   borderRadius: '9px',
-                  border: summaryTab === 'all' ? '1px solid #EF4444' : '1px solid rgba(255,255,255,0.14)',
-                  backgroundColor: summaryTab === 'all' ? 'rgba(153,27,27,0.4)' : 'rgba(255,255,255,0.04)',
-                  color: '#fff',
-                  fontWeight: 800,
+                  border: summaryTab === 'all' ? '1px solid #E11D48' : '1px solid rgba(255,255,255,0.14)',
+                  backgroundColor: summaryTab === 'all' ? 'rgba(225,29,72,0.22)' : 'rgba(255,255,255,0.04)',
+                  color: '#FFFFFF',
+                  fontWeight: 700,
                   fontSize: '12px',
                   cursor: 'pointer',
                 }}
               >
-                Všetky uzávierky ({closedSales.length})
+                História ({formatEur(allSalesTotal)})
               </button>
             </div>
 
             {summaryTab === 'current' ? (
-              <>
-                <div style={{ fontSize: '11.5px', color: '#A1A1AA' }}>{activeEventLabel}</div>
-
-                {openSales.length === 0 ? (
-                  <div style={{ fontSize: '12.5px', color: '#A1A1AA' }}>
-                    Žiadne neuzavreté predaje. Kasa je na 0,00 €.
-                  </div>
-                ) : (
-                  openSales.map((row) => (
-                    <div
-                      key={row.id}
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        gap: '10px',
-                        padding: '7px 0',
-                        borderBottom: '1px solid rgba(255,255,255,0.08)',
-                        fontSize: '12.5px',
-                      }}
-                    >
-                      <div>
-                        <strong>{row.event_title || 'Koncert'}</strong>
-                        <div style={{ fontSize: '11px', color: '#A1A1AA' }}>
-                          {row.total_pieces ?? 0} ks
-                          {row.created_at ? ` · ${new Date(row.created_at).toLocaleString('sk-SK')}` : ''}
-                        </div>
-                      </div>
-                      <strong style={{ color: '#86EFAC' }}>{formatEur(toNum(row.total_amount))}</strong>
-                    </div>
-                  ))
-                )}
-
-                <textarea
-                  rows={2}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <input
+                  type="text"
                   value={closingNote}
                   onChange={(e) => setClosingNote(e.target.value)}
-                  placeholder="Poznámka k uzávierke (napr. provízia klubu)"
+                  placeholder="Poznámka k uzávierke (voliteľné)"
                   style={INPUT_STYLE}
                 />
-
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: '12.5px', color: '#A1A1AA' }}>Súčet na uzavretie</span>
-                  <strong style={{ fontSize: '17px', color: '#86EFAC' }}>{formatEur(openBalance)}</strong>
-                </div>
-
                 <button
                   type="button"
                   disabled={closingBusy || openSales.length === 0}
                   onClick={() => void handleCloseSession()}
                   style={{
-                    padding: '11px',
+                    display: 'inline-flex',
+                    justifyContent: 'center',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '10px',
                     borderRadius: '10px',
                     border: 'none',
-                    backgroundColor: openSales.length > 0 ? '#E11D48' : '#3F3F46',
-                    color: '#FFFFFF',
-                    fontWeight: 900,
+                    backgroundColor: openSales.length > 0 ? '#4ADE80' : 'rgba(255,255,255,0.1)',
+                    color: openSales.length > 0 ? '#0A0A0C' : '#A1A1AA',
+                    fontWeight: 800,
                     cursor: openSales.length > 0 ? 'pointer' : 'not-allowed',
                   }}
                 >
-                  {closingBusy ? 'Ukladám uzávierku…' : 'Urobiť uzávierku a vynulovať kasu'}
+                  <Lock size={15} />
+                  {closingBusy ? 'Ukladám uzávierku…' : `Urobiť uzávierku (${formatEur(openBalance)})`}
                 </button>
-              </>
+                {onGoToFinances && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSummaryOpen(false)
+                      onGoToFinances()
+                    }}
+                    style={{
+                      padding: '8px',
+                      borderRadius: '9px',
+                      border: '1px solid rgba(255,255,255,0.16)',
+                      backgroundColor: 'rgba(255,255,255,0.05)',
+                      color: '#FFFFFF',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Prejsť do financií
+                  </button>
+                )}
+              </div>
             ) : (
-              <>
-                {closedSales.length === 0 ? (
-                  <div style={{ fontSize: '12.5px', color: '#A1A1AA' }}>
-                    Zatiaľ nebola uložená žiadna uzávierka.
-                  </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {salesHistory.length === 0 ? (
+                  <div style={{ fontSize: '12.5px', color: '#A1A1AA' }}>Zatiaľ žiadne záznamy.</div>
                 ) : (
-                  closedSales.map((row) => (
-                    <div
-                      key={row.id}
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        gap: '10px',
-                        padding: '8px 0',
-                        borderBottom: '1px solid rgba(255,255,255,0.08)',
-                        fontSize: '12.5px',
-                      }}
-                    >
-                      <div style={{ minWidth: 0 }}>
-                        <strong>{row.event_title || 'Koncert'}</strong>
-                        <div style={{ fontSize: '11px', color: '#A1A1AA' }}>
-                          {row.total_pieces ?? 0} ks
-                          {row.closed_at
-                            ? ` · uzavreté ${new Date(row.closed_at).toLocaleString('sk-SK')}`
-                            : ''}
-                        </div>
-                        {row.closing_note && (
-                          <div style={{ fontSize: '11px', color: '#FDE68A' }}>{row.closing_note}</div>
-                        )}
-                      </div>
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-                        <strong style={{ color: '#86EFAC' }}>{formatEur(toNum(row.total_amount))}</strong>
+                  <>
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '6px' }}>
+                      {confirmDeleteAll ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={deletingAll}
+                            onClick={() => void handleDeleteAllSales()}
+                            style={{
+                              padding: '6px 10px',
+                              borderRadius: '8px',
+                              border: '1px solid #E11D48',
+                              backgroundColor: 'rgba(225,29,72,0.3)',
+                              color: '#FECDD3',
+                              fontSize: '11.5px',
+                              fontWeight: 800,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            {deletingAll ? 'Mažem…' : 'Potvrdiť zmazanie všetkého'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteAll(false)}
+                            style={{
+                              padding: '6px 10px',
+                              borderRadius: '8px',
+                              border: '1px solid rgba(255,255,255,0.2)',
+                              backgroundColor: 'rgba(255,255,255,0.06)',
+                              color: '#FFFFFF',
+                              fontSize: '11.5px',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            Zrušiť
+                          </button>
+                        </>
+                      ) : (
                         <button
                           type="button"
-                          disabled={deletingId === row.id || deletingAll}
-                          onClick={() => void handleDeleteSale(row)}
-                          aria-label="Vymazať uzávierku"
+                          onClick={() => setConfirmDeleteAll(true)}
                           style={{
-                            padding: '6px 8px',
+                            padding: '6px 10px',
                             borderRadius: '8px',
-                            border: '1px solid rgba(239, 68, 68, 0.45)',
-                            backgroundColor: 'rgba(153, 27, 27, 0.25)',
-                            color: '#FECACA',
+                            border: '1px solid rgba(225,29,72,0.45)',
+                            backgroundColor: 'rgba(159,18,57,0.24)',
+                            color: '#FECDD3',
+                            fontSize: '11.5px',
+                            fontWeight: 700,
                             cursor: 'pointer',
                           }}
                         >
-                          <Trash2 size={14} />
+                          Vymazať všetky záznamy
                         </button>
-                      </div>
+                      )}
                     </div>
-                  ))
-                )}
 
-                {closedSales.length > 0 && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', paddingTop: '4px' }}>
-                    {!confirmDeleteAll ? (
-                      <button
-                        type="button"
-                        disabled={deletingAll}
-                        onClick={() => setConfirmDeleteAll(true)}
+                    {salesHistory.map((row) => (
+                      <div
+                        key={row.id}
                         style={{
-                          display: 'inline-flex',
+                          display: 'flex',
+                          justifyContent: 'space-between',
                           alignItems: 'center',
-                          justifyContent: 'center',
-                          gap: '6px',
-                          padding: '9px',
+                          gap: '10px',
+                          padding: '9px 11px',
                           borderRadius: '10px',
-                          border: '1px solid rgba(239, 68, 68, 0.55)',
-                          backgroundColor: 'rgba(153, 27, 27, 0.28)',
-                          color: '#FECACA',
-                          fontWeight: 800,
-                          fontSize: '12.5px',
-                          cursor: 'pointer',
+                          border: '1px solid rgba(255,255,255,0.12)',
+                          backgroundColor: 'rgba(255,255,255,0.03)',
+                          fontSize: '12px',
                         }}
                       >
-                        <Trash2 size={14} />
-                        Vymazať všetky uzávierky ({closedSales.length})
-                      </button>
-                    ) : (
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
-                        <button
-                          type="button"
-                          disabled={deletingAll}
-                          onClick={() => void handleDeleteAllSales()}
-                          style={{
-                            padding: '9px',
-                            borderRadius: '10px',
-                            border: 'none',
-                            backgroundColor: '#E11D48',
-                            color: '#FFFFFF',
-                            fontWeight: 900,
-                            fontSize: '12px',
-                            cursor: 'pointer',
-                          }}
-                        >
-                          {deletingAll ? 'Mažem…' : 'Áno, zmazať všetko'}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={deletingAll}
-                          onClick={() => setConfirmDeleteAll(false)}
-                          style={{
-                            padding: '9px',
-                            borderRadius: '10px',
-                            border: '1px solid rgba(255,255,255,0.16)',
-                            backgroundColor: 'rgba(255,255,255,0.06)',
-                            color: '#FFFFFF',
-                            fontWeight: 700,
-                            fontSize: '12px',
-                            cursor: 'pointer',
-                          }}
-                        >
-                          Zrušiť
-                        </button>
+                        <div style={{ minWidth: 0 }}>
+                          <strong>{row.event_title || 'Koncert'}</strong>
+                          <div style={{ color: '#A1A1AA' }}>
+                            {row.created_at ? new Date(row.created_at).toLocaleString('sk-SK') : ''}
+                            {row.closed_at ? ' · Uzavreté' : ' · Otvorené'}
+                            {row.closing_note ? ` · ${row.closing_note}` : ''}
+                          </div>
+                        </div>
+
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                          <strong style={{ color: '#4ADE80', fontVariantNumeric: 'tabular-nums' }}>
+                            {formatEur(toNum(row.total_amount))}
+                          </strong>
+                          <button
+                            type="button"
+                            disabled={deletingId === row.id}
+                            onClick={() => void handleDeleteSale(row)}
+                            title="Vymazať"
+                            style={{
+                              background: 'none',
+                              border: 'none',
+                              color: '#FDA4AF',
+                              cursor: 'pointer',
+                              padding: '2px',
+                            }}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
                       </div>
-                    )}
-                  </div>
+                    ))}
+                  </>
                 )}
-
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: '12.5px', color: '#A1A1AA' }}>Celkový obrat (všetky záznamy)</span>
-                  <strong style={{ fontSize: '17px', color: '#86EFAC' }}>{formatEur(allSalesTotal)}</strong>
-                </div>
-              </>
-            )}
-
-            {onGoToFinances && (
-              <button
-                type="button"
-                onClick={() => {
-                  setConfirmDeleteAll(false)
-                  setSummaryOpen(false)
-                  onGoToFinances()
-                }}
-                style={{
-                  padding: '10px',
-                  borderRadius: '10px',
-                  border: '1px solid rgba(255,255,255,0.16)',
-                  backgroundColor: 'rgba(255,255,255,0.06)',
-                  color: '#FFFFFF',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                }}
-              >
-                Otvoriť Financie
-              </button>
+              </div>
             )}
           </div>
         </div>
