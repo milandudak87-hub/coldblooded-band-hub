@@ -164,8 +164,10 @@ export function BandConcertSales({ currentUserId, onGoToFinances }: BandConcertS
         }
       }
 
-      if (!salesRes.error && salesRes.data) {
-        setSalesHistory(salesRes.data as ConcertSaleRow[])
+      if (salesRes.error) {
+        setErrorMsg((prev) => prev ?? `Uzávierky: ${salesRes.error.message}`)
+      } else {
+        setSalesHistory((salesRes.data ?? []) as ConcertSaleRow[])
       }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Nepodarilo sa načítať dáta pokladne.')
