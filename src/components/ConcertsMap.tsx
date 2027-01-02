@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 
@@ -30,6 +30,8 @@ export function ConcertsMap({ pins }: { pins: ConcertMapPin[] }) {
   const markersLayerRef = useRef<L.LayerGroup | null>(null)
   const pinsRef = useRef<ConcertMapPin[]>(pins)
   pinsRef.current = pins
+
+  const [tileErrorCount, setTileErrorCount] = useState(0)
 
   const fitPins = (map: L.Map, layer: L.LayerGroup, currentPins: ConcertMapPin[]) => {
     layer.clearLayers()
@@ -101,16 +103,26 @@ export function ConcertsMap({ pins }: { pins: ConcertMapPin[] }) {
         zoomControl: true,
       })
 
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      const tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; OpenStreetMap',
         maxZoom: 18,
-      }).addTo(map)
+      })
+
+      tileLayer.on('tileerror', () => {
+        if (!disposed) {
+          setTileErrorCount((c) => c + 1)
+        }
+      })
+
+      tileLayer.addTo(map)
 
       const layer = L.layerGroup().addTo(map)
       mapInstanceRef.current = map
       markersLayerRef.current = layer
+
       fitPins(map, layer, pinsRef.current)
       syncSize()
+      setTimeout(syncSize, 250)
     }
 
     initMap()
@@ -121,6 +133,7 @@ export function ConcertsMap({ pins }: { pins: ConcertMapPin[] }) {
             if (!mapInstanceRef.current) {
               initMap()
             } else {
+              fitPins(mapInstanceRef.current, markersLayerRef.current!, pinsRef.current)
               syncSize()
             }
           })
@@ -173,6 +186,12 @@ export function ConcertsMap({ pins }: { pins: ConcertMapPin[] }) {
         boxSizing: 'border-box',
       }}
     >
+      <style>{`
+        .coldblooded-leaflet .leaflet-tile-pane {
+          filter: invert(92%) hue-rotate(180deg) brightness(95%) contrast(90%);
+        }
+      `}</style>
+
       <div
         style={{
           display: 'flex',
@@ -186,30 +205,14 @@ export function ConcertsMap({ pins }: { pins: ConcertMapPin[] }) {
           flexWrap: 'wrap',
         }}
       >
-        <strong style={{ fontSize: '13px' }}>Mapa koncertov</strong>
+        <strong style={{ fontSize: '13px' }}>Mapa koncertov ({pins.length})</strong>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}>
-            <span
-              style={{
-                width: '10px',
-                height: '10px',
-                borderRadius: '999px',
-                backgroundColor: '#E11D48',
-                display: 'inline-block',
-              }}
-            />
+            <span style={{ width: '10px', height: '10px', borderRadius: '999px', backgroundColor: '#E11D48', display: 'inline-block' }} />
             Odohrané
           </span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}>
-            <span
-              style={{
-                width: '10px',
-                height: '10px',
-                borderRadius: '999px',
-                backgroundColor: '#22C55E',
-                display: 'inline-block',
-              }}
-            />
+            <span style={{ width: '10px', height: '10px', borderRadius: '999px', backgroundColor: '#22C55E', display: 'inline-block' }} />
             Budeme hrať
           </span>
         </div>
@@ -217,6 +220,7 @@ export function ConcertsMap({ pins }: { pins: ConcertMapPin[] }) {
 
       <div
         ref={mapContainerRef}
+        className="coldblooded-leaflet"
         style={{
           height: '290px',
           minHeight: '290px',
@@ -224,9 +228,14 @@ export function ConcertsMap({ pins }: { pins: ConcertMapPin[] }) {
           maxWidth: '100%',
           position: 'relative',
           overflow: 'hidden',
-          filter: 'invert(92%) hue-rotate(180deg) brightness(95%) contrast(90%)',
         }}
       />
+
+      {tileErrorCount > 3 && (
+        <div style={{ padding: '8px 14px', fontSize: '12px', color: '#FCA5A5', borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+          Nepodarilo sa načítať niektoré dlaždice mapy (skontroluj sieť alebo tile server).
+        </div>
+      )}
     </div>
   )
 }
